@@ -5,9 +5,30 @@ Plants keeps track of the household's indoor and garden plants. Open it from
 
 ## What it does today
 
-For now, Plants is an empty page that proves the app installs and updates. The
-plant register, photo health checks, placement advice and reminders follow
-in later versions; the changelog lists what each update adds.
+- **Plants:** one list for the whole household, by floor and room. Each plant has
+  a photo, its type, its spot and notes. Add, edit, move or remove plants
+  whenever you like.
+- **Care:** the top line of each plant is its next job: watering, feeding or
+  repotting. Yellow means due soon, red means late. Press **Done** when you've
+  done it. How often starts as an estimate for the type of plant; choose
+  **Change** on the plant to set your own number. Feeding and repotting wait for
+  spring.
+- **Rooms and garden beds:** each room has its floor and the direction its
+  window faces.
+- **Pet safety:** a small paw next to the name means a pet can reach a plant
+  that's a risk to it: yellow for a mild risk, red for a high one. The cat reaches
+  every floor and the garden, the dog only the ground floor and the garden. No
+  paw can also mean the risk isn't known yet; the plant's own page says so.
+
+Suggestions from photos, health checks, placement advice and phone reminders follow in
+later versions.
+
+## Moving your list from another copy of Plants
+
+1. In the Plants app that has your list, open **Rooms** and choose **Save a copy**.
+2. In the empty Plants app, choose **Load a saved copy** and pick that file.
+
+A copy only loads into an app without plants, so it can't overwrite a list.
 
 ## Options
 
@@ -21,4 +42,5 @@ in later versions; the changelog lists what each update adds.
 ## Data and backups
 
 Everything the app stores lives in its own data folder and is included in
-Home Assistant backups.
+Home Assistant backups. Photos are made smaller, and location and other hidden
+details are removed before they're saved.

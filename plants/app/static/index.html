@@ -7,18 +7,18 @@
 <link rel="stylesheet" href="static/app.css?v={{v}}">
 </head>
 <body>
-<main>
-  <header>
-    <h1>Plants</h1>
-    <p class="sub">Your indoor and garden plants will live here.</p>
-  </header>
-  <section class="empty">
-    <div class="leaf" aria-hidden="true"></div>
-    <h2>Nothing here yet</h2>
-    <p>The plant register arrives in the next version. For now this page proves the app installs and updates.</p>
-  </section>
-  <footer id="status">Version {{v}}</footer>
-</main>
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="#"><span class="leaf" aria-hidden="true"></span>Plants</a>
+    <nav>
+      <a class="btn quiet" href="#rooms">Rooms</a>
+      <button class="btn primary" id="add" type="button">Add a plant</button>
+    </nav>
+  </div>
+</header>
+<main id="view" tabindex="-1"><p class="mute">Loading your plants…</p></main>
+<footer id="status">Version {{v}}</footer>
+<div id="toast" role="status" aria-live="polite"></div>
 <script src="static/app.js?v={{v}}"></script>
 </body>
 </html>

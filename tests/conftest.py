@@ -11,10 +11,16 @@ for name in ("PLANTS_INGRESS_ONLY", "SUPERVISOR_TOKEN", "PLANTS_CLAUDE_API_KEY")
 import pytest  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
-from plants import main  # noqa: E402
+from plants import main, photos, register  # noqa: E402
 
 
 @pytest.fixture
 def client():
+    # Every test starts with an empty app.
+    register.DB_FILE.unlink(missing_ok=True)
+    register.init()
+    for folder in (photos.PHOTO_DIR, photos.THUMB_DIR):
+        for f in folder.glob("*"):
+            f.unlink()
     with TestClient(main.app) as c:
         yield c

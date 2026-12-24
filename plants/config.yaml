@@ -1,5 +1,5 @@
 name: Plants
-version: "0.1.1"
+version: "0.2.0"
 slug: plants
 description: >-
   Keep the household's plants healthy: a register of indoor and garden
@@ -15,6 +15,8 @@ boot: auto
 ingress: true
 # 8100, not 8099: Wardrobe uses 8099, and both run side by side on the Legion during development.
 ingress_port: 8100
+# Without this, the Supervisor refuses uploads over 16 MB (a saved copy with photos).
+ingress_stream: true
 panel_icon: mdi:sprout
 panel_title: Plants
 # Visible to non-admin users too, so the whole household can use it.

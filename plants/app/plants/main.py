@@ -1,31 +1,148 @@
 """Plants app: HTTP API and static UI, served through Home Assistant Ingress."""
 
+import json
 import logging
+from datetime import date
 from pathlib import Path
 
 from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import config
+from . import config, copies, photos, register
 
 log = logging.getLogger("plants")
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+MAX_JSON = 64 * 1024
+MAX_PHOTO = 40 * 1024 * 1024
+MAX_COPY = 200 * 1024 * 1024
 
 
 async def index(request: Request):
     # Asset links in index.html are relative, so they work under Ingress's path prefix.
-    # {{v}} busts the browser cache after each update.
-    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8").replace("{{v}}", config.VERSION)
+    # {{v}} busts the browser cache after each update, and after each change during development.
+    version = config.VERSION
+    if version == "dev":
+        version += f"-{max(int(f.stat().st_mtime) for f in STATIC_DIR.iterdir())}"
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8").replace("{{v}}", version)
     return HTMLResponse(html)
 
 
 async def api_meta(request: Request):
     return JSONResponse({"name": "Plants", "version": config.VERSION, "running_in_ha": config.RUNNING_IN_HA})
+
+
+# --- Plants and places -------------------------------------------------------
+# Every change is a POST: Home Assistant's Ingress only streams large uploads for POST.
+# Every change answers with the whole register, so the page never shows stale warnings.
+
+
+async def read_body(request: Request, limit: int) -> bytes:
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            raise HTTPException(413, "That file is too large.")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+async def read_json(request: Request) -> dict:
+    try:
+        data = json.loads(await read_body(request, MAX_JSON))
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        raise HTTPException(400, "The page sent something the app didn't understand. Reload and try again.")
+    return data
+
+
+def answer(**extra) -> JSONResponse:
+    return JSONResponse({**register.everything(), **extra})
+
+
+async def api_register(request: Request):
+    return answer()
+
+
+async def api_check(request: Request):
+    return JSONResponse(register.check(await read_json(request)))
+
+
+async def api_place_add(request: Request):
+    return answer(id=register.add_place(await read_json(request)))
+
+
+async def api_place_edit(request: Request):
+    register.edit_place(request.path_params["id"], await read_json(request))
+    return answer()
+
+
+async def api_place_remove(request: Request):
+    register.remove_place(request.path_params["id"])
+    return answer()
+
+
+async def api_plant_add(request: Request):
+    return answer(id=register.add_plant(await read_json(request)))
+
+
+async def api_plant_edit(request: Request):
+    register.edit_plant(request.path_params["id"], await read_json(request))
+    return answer()
+
+
+async def api_plant_remove(request: Request):
+    register.remove_plant(request.path_params["id"])
+    return answer()
+
+
+async def api_plant_restore(request: Request):
+    register.restore_plant(request.path_params["id"])
+    return answer()
+
+
+async def api_plant_care(request: Request):
+    register.set_care(request.path_params["id"], request.path_params["job"], await read_json(request))
+    return answer()
+
+
+async def api_plant_photo(request: Request):
+    plant_id = request.path_params["id"]
+    register.require_plant(plant_id)
+    data = await read_body(request, MAX_PHOTO)
+    name = await run_in_threadpool(photos.store, plant_id, data)
+    try:
+        old = register.set_photo(plant_id, name)
+    except BaseException:
+        photos.delete(name)
+        raise
+    photos.delete(old)
+    return answer()
+
+
+async def api_copy_save(request: Request):
+    data = await run_in_threadpool(copies.save)
+    name = f"plants-copy-{date.today().isoformat()}.zip"
+    return Response(data, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+async def api_copy_load(request: Request):
+    await run_in_threadpool(copies.load, await read_body(request, MAX_COPY))
+    return answer()
+
+
+async def problem(request: Request, exc: Exception):
+    return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+async def not_found(request: Request, exc: Exception):
+    return JSONResponse({"error": "That isn't on the list any more. Reload the page."}, status_code=404)
 
 
 async def http_error(request: Request, exc: HTTPException):
@@ -54,10 +171,43 @@ class IngressOnly:
         await self.app(scope, receive, send)
 
 
+class SameSiteOnly:
+    """Another website open in the browser can't change the list behind the user's back."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["method"] not in ("GET", "HEAD"):
+            if dict(scope["headers"]).get(b"sec-fetch-site") == b"cross-site":
+                await JSONResponse({"error": "Open Plants itself to make changes."}, 403)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+def post(path: str, endpoint) -> Route:
+    return Route(path, endpoint, methods=["POST"])
+
+
 routes = [
     Route("/", index),
     Mount("/static", StaticFiles(directory=STATIC_DIR), name="static"),
+    Mount("/photos", StaticFiles(directory=photos.PHOTO_DIR, check_dir=False), name="photos"),
+    Mount("/thumbs", StaticFiles(directory=photos.THUMB_DIR, check_dir=False), name="thumbs"),
     Route("/api/meta", api_meta),
+    Route("/api/register", api_register),
+    post("/api/check", api_check),
+    post("/api/places", api_place_add),
+    post("/api/places/{id}", api_place_edit),
+    post("/api/places/{id}/remove", api_place_remove),
+    post("/api/plants", api_plant_add),
+    post("/api/plants/{id}", api_plant_edit),
+    post("/api/plants/{id}/remove", api_plant_remove),
+    post("/api/plants/{id}/restore", api_plant_restore),
+    post("/api/plants/{id}/photo", api_plant_photo),
+    post("/api/plants/{id}/care/{job}", api_plant_care),
+    Route("/api/copy", api_copy_save),
+    post("/api/copy", api_copy_load),
 ]
 
 
@@ -66,9 +216,21 @@ def create_app() -> Starlette:
         level=getattr(logging, str(config.OPTIONS.get("log_level", "info")).upper(), logging.INFO),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
-    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    register.init()
+    photos.PHOTO_DIR.mkdir(exist_ok=True)
+    photos.THUMB_DIR.mkdir(exist_ok=True)
     log.info("Plants %s ready", config.VERSION)
-    application = Starlette(routes=routes, exception_handlers={HTTPException: http_error, Exception: server_error})
+    application = Starlette(
+        routes=routes,
+        exception_handlers={
+            register.Problem: problem,
+            photos.BadPhoto: problem,
+            register.NotFound: not_found,
+            HTTPException: http_error,
+            Exception: server_error,
+        },
+    )
+    application.add_middleware(SameSiteOnly)
     application.add_middleware(IngressOnly)
     return application
 
