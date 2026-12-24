@@ -1,5 +1,5 @@
 name: Plants
-version: "0.1.0"
+version: "0.1.1"
 slug: plants
 description: >-
   Keep the household's plants healthy: a register of indoor and garden
@@ -28,3 +28,5 @@ options:
   log_level: info
 schema:
   log_level: list(debug|info|warning|error)
+  # Optional and without a default: the app starts without a key, and no key is ever in this repo.
+  claude_api_key: password?

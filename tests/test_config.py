@@ -46,6 +46,13 @@ def test_every_option_has_a_label():
     assert set(cfg["schema"]) <= set(labels)
 
 
+def test_claude_api_key_is_hidden_and_has_no_default():
+    # The repo is public: the key is typed into Home Assistant, never shipped as a default.
+    cfg = app_config()
+    assert cfg["schema"]["claude_api_key"] == "password?"
+    assert "claude_api_key" not in cfg["options"]
+
+
 def test_python_pin_matches_ci():
     # CI's PYTHON_VERSION must match the base image (Alpine 3.24 ships Python 3.14).
     dockerfile = (APP / "Dockerfile").read_text(encoding="utf-8")

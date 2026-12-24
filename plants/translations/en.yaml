@@ -2,3 +2,6 @@ configuration:
   log_level:
     name: Log level
     description: How much the app writes to its log. Leave on info unless you're chasing a problem.
+  claude_api_key:
+    name: Claude API key
+    description: A Claude API key made just for Plants. The photo features in later versions will use it. Nothing uses it yet.
