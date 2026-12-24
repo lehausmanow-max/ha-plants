@@ -11,14 +11,15 @@ import unicodedata
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 
-from . import care, config, safety
+from . import care, config, light, safety
 
 DB_FILE = config.DATA_DIR / "plants.db"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 KINDS = ("room", "bed")
 FLOORS = (0, 1, 2)
-# "none" is a room without a window; no value means not known yet.
-WINDOWS = ("n", "ne", "e", "se", "s", "sw", "w", "nw", "none")
+# "none" is a room without a window, "open" one without a window that's open to a room with one.
+# No value means not known yet.
+WINDOWS = (*light.WINDOW_LIGHT, *light.NO_WINDOW)
 
 SCHEMA = """
 CREATE TABLE places (
@@ -91,6 +92,18 @@ CREATE TABLE photos (
 );
 INSERT INTO photos SELECT photo, id, saved_on(photo, created_at), NULL FROM plants WHERE photo IS NOT NULL;
 """
+# Added in version 4: what the light suggestions need to remember about a plant.
+# distance: how close to the window (at, near, far), if someone said so.
+# old_health: the newest health check at the last move; what it saw belongs to the old spot.
+# dismissed: the suggestion someone doesn't want (light.assess's key).
+LIGHT = """
+CREATE TABLE light (
+    plant_id TEXT PRIMARY KEY REFERENCES plants(id),
+    distance TEXT CHECK (distance IN ('at', 'near', 'far')),
+    old_health TEXT,
+    dismissed TEXT
+);
+"""
 ADVICE = ("light", "water", "humidity", "temperature", "soil", "feeding", "repotting", "pruning")
 ADVICE_DAYS = tuple(f"{job}_days" for job in care.JOBS)
 ADVICE_LENGTH = 400
@@ -140,8 +153,8 @@ def init() -> None:
         version = db.execute("PRAGMA user_version").fetchone()[0]
         if version > SCHEMA_VERSION:
             raise RuntimeError("This database was made by a newer version of Plants.")
-        # Only adds tables. What older versions made (1: 0.2.0, 2: 0.3.0) stays as it is.
-        missing = " ".join((SCHEMA, PROFILES, HISTORY)[version:])
+        # Only adds tables. What older versions made (1: 0.2.0, 2: 0.3.0, 3: 0.4.0) stays as it is.
+        missing = " ".join((SCHEMA, PROFILES, HISTORY, LIGHT)[version:])
         if missing:
             db.create_function("saved_on", 2, _saved_on)
             db.executescript(f"BEGIN; {missing} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;")
@@ -226,6 +239,11 @@ def clean_profile(data) -> dict:
     return row
 
 
+def clean_distance(value) -> str | None:
+    """How close to the window. Empty means not known."""
+    return _choice(value, tuple(light.DISTANCES), "how close to the window") if value else None
+
+
 def clean_care(data: dict) -> dict:
     """How often and last done; only the parts that were sent."""
     row = {}
@@ -264,7 +282,21 @@ def health_out(row) -> dict:
     return {**json.loads(row["result"]), **{k: row[k] for k in ("id", "checked_on", "follow_up", "done_on")}}
 
 
-def _plant_out(row, place, saved_care: dict, profile: dict | None, pictures: list, checked: list) -> dict:
+def _distance(spot: str, saved) -> str | None:
+    """What someone said about the window, or else what the words for the spot say."""
+    return (saved["distance"] if saved else None) or light.distance_from(spot)
+
+
+def _light_of(plant, place, places: list, saved, profile: dict | None, newest: dict | None) -> dict:
+    if newest and saved and saved["old_health"] == newest["id"]:
+        newest = None
+    return light.assess(
+        dict(plant), dict(place), [dict(p) for p in places], _distance(plant["spot"], saved),
+        profile["light"] if profile else "", newest, saved["dismissed"] if saved else None, date.today(),
+    )  # fmt: skip
+
+
+def _plant_out(row, place, places, saved_care: dict, profile: dict | None, pictures: list, checked: list, saved_light) -> dict:
     out = {k: row[k] for k in PLANT_COLUMNS if k not in ("created_at", "removed_at", "moisture_entity")}
     out["species_sure"] = bool(row["species_sure"])
     out["safety"] = safety.assess(place["kind"], place["floor"], row["risk_cats"], row["risk_dogs"])
@@ -274,6 +306,7 @@ def _plant_out(row, place, saved_care: dict, profile: dict | None, pictures: lis
     out["profile"] = profile
     out["photos"] = [{k: p[k] for k in ("file", "taken_on", "health_id")} for p in pictures]
     out["health"], out["health_count"] = newest, len(checked)
+    out["light"] = {k: v for k, v in _light_of(row, place, places, saved_light, profile, newest).items() if k != "key"}
     return out
 
 
@@ -294,13 +327,14 @@ def everything() -> dict:
             pictures.setdefault(r["plant_id"], []).append(r)
         for r in db.execute("SELECT * FROM health ORDER BY checked_on, rowid"):
             checked.setdefault(r["plant_id"], []).append(r)
+        lights = {r["plant_id"]: r for r in db.execute("SELECT * FROM light")}
     by_id = {p["id"]: p for p in places}
     return {
         "places": [_place_out(p) for p in places],
         "plants": [
             _plant_out(
-                p, by_id[p["place_id"]], saved.get(p["id"], {}), profiles.get(p["id"]),
-                pictures.get(p["id"], []), checked.get(p["id"], []),
+                p, by_id[p["place_id"]], places, saved.get(p["id"], {}), profiles.get(p["id"]),
+                pictures.get(p["id"], []), checked.get(p["id"], []), lights.get(p["id"]),
             )
             for p in plants
         ],  # fmt: skip
@@ -350,6 +384,22 @@ def _profile_in(data: dict) -> dict | None:
     return clean_profile(data["profile"]) if data.get("profile") is not None else None
 
 
+def _set_light(db, plant_id: str, row: dict) -> None:
+    db.execute("INSERT OR IGNORE INTO light (plant_id) VALUES (?)", (plant_id,))
+    for column, value in row.items():
+        db.execute(f"UPDATE light SET {column} = ? WHERE plant_id = ?", (value, plant_id))
+
+
+def _saved_light(db, plant_id: str):
+    return db.execute("SELECT * FROM light WHERE plant_id = ?", (plant_id,)).fetchone()
+
+
+def _newest_health(db, plant_id: str):
+    return db.execute(
+        "SELECT * FROM health WHERE plant_id = ? ORDER BY checked_on DESC, rowid DESC", (plant_id,)
+    ).fetchone()
+
+
 def add_place(data: dict) -> str:
     row = clean_place(data)
     with connect() as db:
@@ -394,7 +444,7 @@ def edit_plant(plant_id: str, data: dict) -> None:
     Care advice belongs to a plant type, so a new type without new advice removes the old advice.
     What someone set or did (the care table) is never touched here.
     """
-    profile = _profile_in(data)
+    profile, distance = _profile_in(data), clean_distance(data.get("distance"))
     with connect() as db:
         old = dict(_live(db, "plants", plant_id))
         old["species_sure"] = bool(old["species_sure"])
@@ -403,6 +453,15 @@ def edit_plant(plant_id: str, data: dict) -> None:
         _update(db, "plants", plant_id, row)
         if profile or row["species"].casefold() != old["species"].casefold():
             _set_profile(db, plant_id, profile)
+        other_place = row["place_id"] != old["place_id"]
+        if "distance" in data or other_place:  # in another room, the old distance means nothing
+            before = _distance(old["spot"], _saved_light(db, plant_id))
+            _set_light(db, plant_id, {"distance": distance})
+            after = _distance(row["spot"], _saved_light(db, plant_id))
+            # Filling in a distance that wasn't known isn't a move.
+            if other_place or before and after != before:
+                newest = _newest_health(db, plant_id)
+                _set_light(db, plant_id, {"old_health": newest["id"] if newest else None})
 
 
 def remove_plant(plant_id: str) -> None:
@@ -448,6 +507,29 @@ def set_care(plant_id: str, job: str, data: dict) -> None:
         db.execute("INSERT OR IGNORE INTO care (plant_id, job) VALUES (?, ?)", (plant_id, job))
         for column, value in row.items():
             db.execute(f"UPDATE care SET {column} = ? WHERE plant_id = ? AND job = ?", (value, plant_id, job))
+
+
+def set_light(plant_id: str, data: dict) -> None:
+    """Say how close to the window a plant stands, or dismiss its suggestion (False brings it back)."""
+    row = {}
+    if "distance" in data:
+        row["distance"] = clean_distance(data["distance"])
+    with connect() as db:
+        plant = _live(db, "plants", plant_id)
+        if data.get("dismiss") is False:
+            row["dismissed"] = None
+        elif data.get("dismiss") is True:
+            places = db.execute("SELECT * FROM places WHERE removed_at IS NULL ORDER BY rowid").fetchall()
+            profile = db.execute("SELECT light FROM profiles WHERE plant_id = ?", (plant_id,)).fetchone()
+            newest = _newest_health(db, plant_id)
+            now_shown = _light_of(
+                plant, _live(db, "places", plant["place_id"]), places, _saved_light(db, plant_id), profile,
+                health_out(newest) if newest else None,
+            )  # fmt: skip
+            if now_shown["suggestion"]:
+                row["dismissed"] = now_shown["key"]
+        if row:
+            _set_light(db, plant_id, row)
 
 
 def add_photo(plant_id: str, name: str, taken_on: str) -> None:

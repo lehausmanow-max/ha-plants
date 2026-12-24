@@ -1,4 +1,4 @@
-"""Updating keeps everything: the databases as 0.2.0 and 0.3.0 made them, opened by this version.
+"""Updating keeps everything: the databases as 0.2.0, 0.3.0 and 0.4.0 made them, opened by this version.
 
 The table layouts below are frozen copies of theirs. Never change them.
 """
@@ -50,6 +50,27 @@ INSERT INTO profiles VALUES ('ivy_hall', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h',
 UPDATE plants SET photo = 'old_hall-1.jpg' WHERE id = 'old_hall';
 PRAGMA user_version = 2;
 """
+
+# What 0.4.0 added.
+V3 = """
+CREATE TABLE health (
+    id TEXT PRIMARY KEY, plant_id TEXT NOT NULL REFERENCES plants(id), checked_on TEXT NOT NULL, result TEXT NOT NULL,
+    follow_up TEXT, done_on TEXT
+);
+CREATE TABLE photos (
+    file TEXT PRIMARY KEY, plant_id TEXT NOT NULL REFERENCES plants(id), taken_on TEXT NOT NULL,
+    health_id TEXT REFERENCES health(id)
+);
+INSERT INTO health VALUES ('c1', 'ivy_hall', '2026-12-20', '{"state": "watch", "confidence": "low", "summary": "It leans.",
+    "changes": "", "better_photo": "", "signs": {"leaf_colour": {"look": "fine", "note": ""},
+    "spots": {"look": "fine", "note": ""}, "pests": {"look": "fine", "note": ""}, "wilting": {"look": "fine", "note": ""},
+    "growth": {"look": "problem", "note": "It leans."}}, "causes": [], "steps": [], "look_for": "", "pets": ["cat", "dog"]}',
+    '2027-01-03', NULL);
+INSERT INTO photos VALUES ('ivy_hall-1.jpg', 'ivy_hall', '2026-12-05', NULL);
+INSERT INTO photos VALUES ('ivy_hall-2.jpg', 'ivy_hall', '2026-12-20', 'c1');
+PRAGMA user_version = 3;
+"""
+V3_TABLES = ("profiles", "health", "photos")
 
 
 def rows(*more):
@@ -127,3 +148,33 @@ def test_update_from_0_3_0_that_fails_halfway_leaves_the_old_list(v2, monkeypatc
     monkeypatch.undo()
     register.init()
     assert rows("profiles") == before
+
+
+@pytest.fixture
+def v3(v2):
+    db = sqlite3.connect(register.DB_FILE)
+    db.executescript(V3)
+    db.close()
+    return v2
+
+
+def test_list_from_0_4_0_is_kept(v3):
+    before = rows(*V3_TABLES)
+    register.init()
+    register.init()
+    assert rows(*V3_TABLES) == before
+    assert rows("light")["light"] == []
+    plant = v3.get("/api/register").json()["plants"][0]
+    assert (plant["health"]["id"], plant["health"]["follow_up"], len(plant["photos"])) == ("c1", "2027-01-03", 2)
+    assert (plant["profile"]["water_days"], plant["care"]["jobs"][0]["last_done"]) == (7, "2026-12-20")
+
+
+def test_update_from_0_4_0_that_fails_halfway_leaves_the_old_list(v3, monkeypatch):
+    before = rows(*V3_TABLES)
+    monkeypatch.setattr(register, "LIGHT", register.LIGHT + "CREATE TABLE plants (broken);")
+    with pytest.raises(sqlite3.Error):
+        register.init()
+    assert rows(*V3_TABLES) == before
+    monkeypatch.undo()
+    register.init()
+    assert rows(*V3_TABLES) == before

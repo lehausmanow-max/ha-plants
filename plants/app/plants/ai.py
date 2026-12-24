@@ -183,7 +183,10 @@ def _where(place: dict | None) -> str:
         return "Where it stands isn't filled in yet."
     if place["kind"] == "bed":
         return "It grows outside, in a garden bed."
-    window = {None: "", "none": " The room has no window."}.get(
+    window = {
+        None: "", "none": " The room has no window.",
+        "open": " The room has no window of its own, but is open to a room with one.",
+    }.get(
         place["window"], f" The window faces {(place['window'] or '').upper()}, on the northern half of the world."
     )
     return f"It stands indoors.{window}"

@@ -12,7 +12,7 @@ from datetime import date
 
 from . import health, photos, register
 
-FORMAT = 2  # 1: up to 0.3.0, without earlier photos and health checks
+FORMAT = 3  # 1: up to 0.3.0, without earlier photos and health checks. 2: 0.4.0, without light suggestions
 MAX_UNPACKED = 200 * 1024 * 1024
 ID = re.compile(r"[a-z0-9_]{1,140}")
 NOT_A_COPY = "That file isn't a copy saved by Plants."
@@ -28,6 +28,7 @@ def save() -> bytes:
             "profiles": [dict(r) for r in db.execute("SELECT * FROM profiles ORDER BY rowid")],
             "health": [dict(r) for r in db.execute("SELECT * FROM health ORDER BY rowid")],
             "photos": [dict(r) for r in db.execute("SELECT * FROM photos ORDER BY rowid")],
+            "light": [dict(r) for r in db.execute("SELECT * FROM light ORDER BY rowid")],
         }
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
@@ -66,6 +67,15 @@ def _health_row(raw: dict) -> dict:
     }
 
 
+def _light_row(raw: dict) -> dict:
+    row = {"plant_id": raw["plant_id"], "distance": register.clean_distance(raw["distance"])}
+    for k in ("old_health", "dismissed"):
+        if raw[k] is not None and (not isinstance(raw[k], str) or len(raw[k]) > 300):
+            raise ValueError("bad light")
+        row[k] = raw[k]
+    return row
+
+
 def load(blob: bytes) -> None:
     """Replace the rooms here with the copy. Refused when there are plants, so nothing is lost."""
     if register.everything()["plants"]:
@@ -77,7 +87,7 @@ def load(blob: bytes) -> None:
                 if sum(i.file_size for i in z.infolist()) > MAX_UNPACKED:
                     raise register.Problem("That file is too large.")
                 data = json.loads(z.read("plants.json"))
-                if data["format"] not in (1, FORMAT):
+                if data["format"] not in range(1, FORMAT + 1):
                     raise register.Problem("That copy was saved by a different version of Plants. Update Plants first.")
                 places = [_row(p, register.clean_place(p)) for p in data["places"]]
                 jobs = [
@@ -88,6 +98,7 @@ def load(blob: bytes) -> None:
                     {"plant_id": p["plant_id"], **register.clean_profile(p)} for p in data.get("profiles", [])
                 ]
                 checked = [_health_row(c) for c in data.get("health", [])]
+                lights = [_light_row(r) for r in data.get("light", [])]
                 pictures = data.get("photos")
                 if pictures is None:
                     pictures = [
@@ -124,6 +135,7 @@ def load(blob: bytes) -> None:
             if db.execute("SELECT 1 FROM plants WHERE removed_at IS NULL").fetchone():
                 raise register.Problem("There are plants on this list already.")
             old_photos = [r[0] for r in db.execute("SELECT file FROM photos")]
+            db.execute("DELETE FROM light")
             db.execute("DELETE FROM photos")
             db.execute("DELETE FROM health")
             db.execute("DELETE FROM care")
@@ -141,6 +153,8 @@ def load(blob: bytes) -> None:
                     register._insert(db, "profiles", row)
                 for row in checked:
                     register._insert(db, "health", row)
+                for row in lights:
+                    register._insert(db, "light", row)
                 for row in timeline:
                     register._insert(db, "photos", row)
             except Exception as exc:

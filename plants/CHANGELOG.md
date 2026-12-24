@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.0
+
+- **Save a Home Assistant backup before this update.** Your plants, photos,
+  health checks, care settings and dates stay as they are, but going back to
+  0.4.0 afterwards only works with a backup.
+- **Light tips:** the app works out roughly how much light an indoor plant gets,
+  from the way the window faces, how close the plant stands to it, the season and
+  the last health check. When that doesn't suit the plant, it suggests a better
+  spot and says why. **Move it** opens the move form, already filled in. **No,
+  leave it here** hides the tip until something changes.
+- **Safe for the pets:** a plant that's a risk for dogs is never suggested for
+  another room on the ground floor. If the risk isn't known, the app doesn't
+  suggest a room that more pets can reach.
+- **Rooms:** a room can now also have no window of its own but be open to a room
+  that has one. After the update, open **Rooms** and check that every room has
+  the right window direction, because the tips depend on it.
+- Plants need a confirmed type before they get tips. The tips are rough
+  estimates and cost nothing.
+
 ## 0.4.0
 
 - **Save a Home Assistant backup before this update.** Your plants, photos, care

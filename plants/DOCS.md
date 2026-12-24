@@ -31,15 +31,26 @@ Plants keeps track of the household's indoor and garden plants. Open it from
   plant's next job, and you can mark it done or move it. Your watering, feeding
   and repotting stay as they are. A check can be wrong. Treatments are meant to be
   safe for the pets that can reach the plant, but always follow a product's label.
+- **Light and a better spot:** the app works out roughly how much light an indoor
+  plant gets, from the way the window faces, how close the plant stands to it and
+  the season. It also looks at signs in the last health check, such as leaning or
+  scorched leaves. When that doesn't fit the plant, its page suggests another spot
+  and says why, and the list shows **Light tip**. **Move it** opens the move form,
+  already filled in. **No, leave it here** hides the suggestion until something
+  changes. A plant that's a risk for dogs is never suggested for a room on the
+  ground floor, and a plant whose risk isn't known is never suggested for a room
+  that more pets can reach. It's a rough estimate, made without Claude, so it
+  costs nothing. Plants without a confirmed type get no suggestions, and neither
+  do garden plants.
 - **Rooms and garden beds:** each room has its floor and the direction its
-  window faces.
+  window faces. A room can also have no window, or none of its own but be open to
+  a room that has one.
 - **Pet safety:** a small paw next to the name means a pet can reach a plant
   that's a risk to it: yellow for a mild risk, red for a high one. The cat reaches
   every floor and the garden, the dog only the ground floor and the garden. No
   paw can also mean the risk isn't known yet; the plant's own page says so.
 
-Placement advice and phone reminders follow in later
-versions.
+Garden planning and phone reminders follow in later versions.
 
 ## Moving your list from another copy of Plants
 

@@ -1,11 +1,13 @@
 // The Plants page. All URLs are relative on purpose: Home Assistant's Ingress serves the
-// app under a path prefix. Care dates and pet safety are worked out by the app's server, never here.
+// app under a path prefix. Care dates, light and pet safety are worked out by the app's server, never here.
 
 const FLOORS = ["Ground floor", "First floor", "Second floor"];
 const WINDOWS = {
   n: "north", ne: "north-east", e: "east", se: "south-east",
   s: "south", sw: "south-west", w: "west", nw: "north-west",
 };
+const NO_WINDOW = { none: "No window", open: "No window, but open to a room with one" };
+const DISTANCES = { at: "Right at the window", near: "1 to 2 metres away", far: "Further into the room" };
 const JOBS = { water: "Water", feed: "Feed", repot: "Repot", health: "Health check" };
 const ADVICE = {
   light: "Light", water: "Water", humidity: "Humidity", temperature: "Temperature",
@@ -76,7 +78,7 @@ const groupName = (place) => (place.kind === "bed" ? "Garden" : FLOORS[place.flo
 
 function windowText(place) {
   if (place.kind === "bed") return "Garden bed";
-  if (place.window === "none") return "No window";
+  if (place.window in NO_WINDOW) return NO_WINDOW[place.window];
   return place.window ? `Window faces ${WINDOWS[place.window]}` : "Window direction not known yet";
 }
 
@@ -149,7 +151,8 @@ function card(plant) {
         h("span", { class: `next ${next ? next.level : "off"}` }, next ? next.text : "No care planned", others ? ` + ${others} more` : null),
         h("span", { class: "name" }, plant.name, petIcon(plant.safety)),
         plant.species && plant.species.toLowerCase() !== plant.name.toLowerCase()
-          ? h("span", { class: "small" }, speciesText(plant)) : null)),
+          ? h("span", { class: "small" }, speciesText(plant)) : null,
+        plant.light.suggestion ? h("span", { class: "small tip" }, "Light tip") : null)),
     due ? doneButton(plant, next) : null);
 }
 
@@ -215,6 +218,7 @@ function showPlant(id) {
             h("button", { class: "btn", type: "button", onclick: () => editPlant(plant) }, "No, change it"))) : null,
         healthPanel(plant),
         carePanel(plant),
+        lightPanel(plant),
         plant.notes ? h("p", { class: "notes" }, plant.notes) : null,
         petLine(plant.safety),
         h("div", { class: "row" },
@@ -240,6 +244,38 @@ function carePanel(plant) {
           off ? null : doneButton(plant, job)));
     })),
     h("p", { class: "small" }, "Feel the soil before you water. If it's still damp, wait a few days."));
+}
+
+// The light where it stands, and a better spot if there is one. Nothing here when the app can't tell.
+function lightPanel(plant) {
+  const { text, missing, distance, suggestion } = plant.light;
+  if (!text && !missing && !suggestion) return null;
+  const place = state.places.find((p) => p.id === plant.place_id);
+  const send = async (body, message, action, undo) => {
+    try {
+      await change(`plants/${plant.id}/light`, body);
+      render();
+      toast(message, action, undo);
+    } catch (e) { toast(e.message); }
+  };
+  const ask = () => h("div", { class: "ask" }, h("p", {}, "How close to the window does it stand?"),
+    h("div", { class: "row" }, Object.entries(DISTANCES).map(([k, label]) =>
+      h("button", { class: "btn", type: "button", onclick: () => send({ distance: k }, "Saved.") }, label))));
+  const now = distance && place.window in WINDOWS ? h("div", { class: "spot" },
+    h("p", { class: "small" }, suggestion ? `${DISTANCES[distance]}.` : `${DISTANCES[distance]}. ${text}`),
+    h("button", { class: "btn quiet", type: "button", "aria-label": "Change how close to the window it stands", onclick: () => now.replaceWith(ask()) }, "Change"))
+    : text && !suggestion ? h("p", { class: "small" }, text) : null;
+  return h("section", { class: "light" }, h("h2", {}, "Light"), now,
+    suggestion ? h("div", { class: "ask" },
+      h("p", {}, h("b", {}, suggestion.title)), h("p", {}, suggestion.why),
+      h("div", { class: "row" },
+        h("button", { class: "btn", type: "button", onclick: () => movePlant(plant, suggestion) }, "Move it"),
+        h("button", { class: "btn quiet", type: "button", onclick: () =>
+          send({ dismiss: true }, "OK, it stays here.", "Undo", () => send({ dismiss: false }, "The suggestion is back.")) }, "No, leave it here")))
+      : missing === "distance" ? ask()
+      : missing === "window" ? h("div", { class: "ask" },
+        h("p", {}, `Which way does the window in ${place.name} face? Then the app can tell if the light is right.`),
+        h("div", {}, h("button", { class: "btn", type: "button", onclick: () => placeForm(place) }, "Fill it in"))) : null);
 }
 
 function advicePanel(profile) {
@@ -1005,12 +1041,16 @@ async function removePlant(plant) {
   }
 }
 
-function movePlant(plant) {
+// to: a suggested place and distance to fill in. The person still checks it and saves.
+function movePlant(plant, to) {
   const box = h("div", { "aria-live": "polite" });
+  const place = placeSelect(to?.place_id || plant.place_id);
+  const distance = radios("distance", "How close to the window?", [...Object.entries(DISTANCES), ["", "Not sure"]],
+    (to || plant.light).distance || "");
   const { form } = openForm({
     title: `Move ${plant.name}`,
     save: "Move it",
-    body: [field("Room or bed", placeSelect(plant.place_id)), spotField(plant.spot), box],
+    body: [field("Room or bed", place), distance, spotField(to ? "" : plant.spot), box],
     async submit() {
       const data = readPlant(form);
       if (!data.place_id) throw new Error("Choose the room or bed it's going to.");
@@ -1018,6 +1058,13 @@ function movePlant(plant) {
       return () => toast(`${plant.name} moved.`);
     },
   });
+  const sync = () => {
+    const room = state.places.find((p) => p.id === place.value);
+    distance.hidden = !room || room.kind === "bed" || room.window in NO_WINDOW;
+  };
+  // Another room: how close it stood in the old one says nothing.
+  place.addEventListener("change", () => { distance.querySelector('[value=""]').checked = true; sync(); });
+  sync();
   liveCheck(form, box, plant);
 }
 
@@ -1025,7 +1072,7 @@ function placeForm(place, onadded) {
   const windows = h("select", { name: "window" },
     h("option", { value: "" }, "Not known yet"),
     Object.entries(WINDOWS).map(([k, v]) => h("option", { value: k }, v[0].toUpperCase() + v.slice(1))),
-    h("option", { value: "none" }, "No window"));
+    Object.entries(NO_WINDOW).map(([k, v]) => h("option", { value: k }, v)));
   windows.value = place?.window || "";
   const roomOnly = h("div", { class: "field", style: "gap:18px" },
     radios("floor", "Which floor?", FLOORS.map((f, i) => [i, f]), place?.floor ?? ""),

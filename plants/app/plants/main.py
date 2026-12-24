@@ -112,6 +112,11 @@ async def api_plant_care(request: Request):
     return answer()
 
 
+async def api_plant_light(request: Request):
+    register.set_light(request.path_params["id"], await read_json(request))
+    return answer()
+
+
 async def api_plant_photo(request: Request):
     plant_id = request.path_params["id"]
     register.require_plant(plant_id)
@@ -277,6 +282,7 @@ routes = [
     post("/api/plants/{id}/photos/{file}/top", api_photo_top),
     post("/api/plants/{id}/photos/{file}/remove", api_photo_remove),
     post("/api/plants/{id}/care/{job}", api_plant_care),
+    post("/api/plants/{id}/light", api_plant_light),
     Route("/api/plants/{id}/health", api_health_history, methods=["GET"]),
     post("/api/plants/{id}/health", api_health_save),
     post("/api/plants/{id}/health/start", api_health_start),
