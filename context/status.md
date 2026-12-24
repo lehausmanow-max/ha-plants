@@ -4,23 +4,27 @@ Claude Code updates this file at the end of every session, then pushes it. The P
 and the weekly architecture check read it from GitHub. The repo is public: no names, addresses,
 keys or other personal details here.
 
-**Updated:** 2026-12-24 (starter kit)
-**Released version:** none yet
+**Updated:** 2026-12-24 (first-time setup)
+**Released version:** 0.1.0
 **Phase:** 0, set up
 
 ## Done
 
 - Starter kit unpacked: delivery pipeline copied from Wardrobe, empty app 0.1.0 ready to release.
+- First-time setup: repo on GitHub, checks green, 0.1.0 tagged, `release` branch created.
+- Plants 0.1.0 installed and running in Home Assistant.
 
 ## Next
 
-1. First-time setup with Alex: push to GitHub, release 0.1.0, install Plants in Home Assistant.
+1. Build the roadmap page in the Plants Project.
 2. Answer the open questions in `docs/brief.md` in the Plants Project.
 3. Decide the AI for photos (recommended: Claude API with a key just for Plants).
+4. Then Phase 1, the plant register.
 
 ## Waiting on Alex
 
-- First-time setup (see "First-time setup" in CLAUDE.md).
+- Check that Plants opens from the Home Assistant sidebar on both logins.
+- Create the Plants Project on claude.ai and add `docs/brief.md` and this file to it from GitHub.
 
 ## Decisions
 
@@ -35,3 +39,4 @@ Lines starting with `ARCH:` are read by the weekly architecture check. Format:
 `ARCH: <date>: <what changed, old → new>; may affect <what>`.
 
 - ARCH: 2026-12-24: new planned Home Assistant app "Plants" (repo ha-plants, folder C:\dev\ha-plants on the Legion, port 8100 locally); may affect Raspberry Pi load, backup size, GitHub account
+- ARCH: 2026-12-24: Home Assistant app "Plants", planned → 0.1.0 installed and running; may affect Raspberry Pi load, backup size
