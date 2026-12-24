@@ -6,7 +6,7 @@ const WINDOWS = {
   n: "north", ne: "north-east", e: "east", se: "south-east",
   s: "south", sw: "south-west", w: "west", nw: "north-west",
 };
-const JOBS = { water: "Water", feed: "Feed", repot: "Repot" };
+const JOBS = { water: "Water", feed: "Feed", repot: "Repot", health: "Health check" };
 const ADVICE = {
   light: "Light", water: "Water", humidity: "Humidity", temperature: "Temperature",
   soil: "Soil", feeding: "Feeding", repotting: "Repotting", pruning: "Pruning",
@@ -15,7 +15,7 @@ const URGENCY = { late: "Late", soon: "Due soon" };
 
 const view = document.getElementById("view");
 const toastBox = document.getElementById("toast");
-let state = { places: [], plants: [] };
+let state = { places: [], plants: [], waiting: {} };
 let filter = "all";
 let listScroll = 0;
 
@@ -103,12 +103,14 @@ const nextJob = (plant) => plant.care.jobs.find((j) => j.job === plant.care.next
 
 // Marks a job as done today, with a way back for a slip of the finger.
 async function markDone(plant, job, button) {
+  const check = job.job === "health";
+  const path = check ? `plants/${plant.id}/health/${plant.health.id}` : `plants/${plant.id}/care/${job.job}`;
   button.disabled = true;
   try {
-    await change(`plants/${plant.id}/care/${job.job}`, { done: true });
+    await change(path, { done: true });
     render();
     toast(`${plant.name}: ${JOBS[job.job].toLowerCase()} done.`, "Undo", async () => {
-      try { await change(`plants/${plant.id}/care/${job.job}`, { last_done: job.last_done }); render(); } catch (e) { toast(e.message); }
+      try { await change(path, check ? { done: false } : { last_done: job.last_done }); render(); } catch (e) { toast(e.message); }
     });
   } catch (e) {
     button.disabled = false;
@@ -202,7 +204,7 @@ function showPlant(id) {
   view.replaceChildren(
     h("a", { class: "back", href: "#" }, "‹ All plants"),
     h("article", { class: "plant" },
-      h("div", { class: "photo" }, picture(plant, "photos"), photoButton(plant)),
+      h("div", { class: "photo" }, picture(plant, "photos"), timeline(plant), photoButton(plant)),
       h("div", { class: "info" },
         h("div", {}, h("h1", {}, plant.name),
           h("p", { class: "mute" }, speciesText(plant))),
@@ -211,6 +213,7 @@ function showPlant(id) {
           h("div", { class: "row" },
             h("button", { class: "btn primary", type: "button", onclick: () => confirmSpecies(plant) }, "Yes, that's it"),
             h("button", { class: "btn", type: "button", onclick: () => editPlant(plant) }, "No, change it"))) : null,
+        healthPanel(plant),
         carePanel(plant),
         plant.notes ? h("p", { class: "notes" }, plant.notes) : null,
         petLine(plant.safety),
@@ -224,7 +227,7 @@ function showPlant(id) {
 
 function carePanel(plant) {
   return h("section", { class: "care" }, h("h2", {}, "Care"),
-    h("ul", {}, plant.care.jobs.map((job) => {
+    h("ul", {}, plant.care.jobs.filter((job) => job.job !== "health").map((job) => {
       const off = job.level === "off";
       const often = job.every_days ? `Every ${daysText(job.every_days)}`
         : `About every ${daysText(job.estimate)} (${job.advised ? "care advice" : "estimate"})`;
@@ -278,16 +281,19 @@ function careForm(plant, job) {
 
 function photoButton(plant) {
   const input = h("input", { type: "file", accept: "image/*", hidden: true });
-  const text = plant.photo ? "Change the photo" : "Add a photo";
+  const text = plant.photo ? "Add a new photo" : "Add a photo";
   const button = h("button", { class: "btn", type: "button", onclick: () => input.click() }, text);
   input.addEventListener("change", async () => {
     if (!input.files.length) return;
     button.disabled = true;
     button.textContent = "Saving the photo…";
     try {
-      await change(`plants/${plant.id}/photo`, input.files[0]);
+      const data = await change(`plants/${plant.id}/photo`, input.files[0]);
       render();
-      toast("Photo saved.");
+      const now = data.plants.find((p) => p.id === plant.id);
+      const added = now?.photos.find((p) => p.file === data.added);
+      toast(!added || now.photo === added.file ? "Photo saved."
+        : `Photo saved under ${dayText(added.taken_on)}, the day it was taken. The one on top is newer.`);
     } catch (e) {
       button.disabled = false;
       button.textContent = text;
@@ -296,6 +302,298 @@ function photoButton(plant) {
     }
   });
   return h("div", {}, input, button);
+}
+
+// --- Photos over time -------------------------------------------------------
+
+function timeline(plant) {
+  const top = plant.photos.find((p) => p.file === plant.photo);
+  if (!top) return null;
+  const caption = h("p", { class: "small" }, `Photo from ${dayText(top.taken_on)}`);
+  if (plant.photos.length < 2) return caption;
+  const strip = h("ul", { class: "strip", "aria-label": "Photos over time, the newest first" },
+    [...plant.photos].reverse().map((p) => h("li", {},
+      h("button", { type: "button", "aria-label": `Open the photo from ${dayText(p.taken_on)}`, onclick: () => openPhoto(plant.id, p.file) },
+        h("img", { src: `thumbs/${p.file}`, alt: "", loading: "lazy" }), h("span", {}, shortDay(p.taken_on))))));
+  return h("div", { class: "over-time" }, caption, h("h2", {}, "Photos over time"), strip);
+}
+
+const shortDay = (iso) => new Date(`${iso}T12:00`).toLocaleDateString("en-GB", {
+  day: "numeric", month: "short", ...(iso.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: "2-digit" }),
+});
+
+// One photo large, with the ones before and after it. Oldest first, so "next" is later in time.
+function openPhoto(plantId, file) {
+  const dialog = h("dialog", { class: "viewer", "aria-label": "Photo" });
+  const step = async (path, message) => {
+    try {
+      await change(`plants/${plantId}/photos/${file}/${path}`);
+      dialog.close();
+      render();
+      toast(message);
+    } catch (e) { dialog.close(); toast(e.message); }
+  };
+  const draw = (sure = false) => {
+    const plant = state.plants.find((p) => p.id === plantId);
+    const i = plant ? plant.photos.findIndex((p) => p.file === file) : -1;
+    if (i < 0) return dialog.close();
+    const photo = plant.photos[i];
+    const go = (to, label) => h("button", {
+      class: "btn", type: "button", disabled: !plant.photos[to], onclick: () => { file = plant.photos[to].file; draw(); },
+    }, label);
+    dialog.replaceChildren(
+      h("img", { src: `photos/${file}`, alt: `${plant.name} on ${dayText(photo.taken_on)}` }),
+      h("div", { class: "under" },
+        h("p", { "aria-live": "polite" }, h("b", {}, dayText(photo.taken_on)), ` · ${i + 1} of ${plant.photos.length}`,
+          photo.health_id ? " · from a health check" : null),
+        h("div", { class: "row" }, go(i - 1, "‹ Earlier"), go(i + 1, "Later ›"),
+          h("button", { class: "btn", type: "button", onclick: () => dialog.close() }, "Close")),
+        sure
+          ? h("div", { class: "ask" }, h("p", {}, "Remove this photo? You can't get it back."),
+            h("div", { class: "row" },
+              h("button", { class: "btn danger", type: "button", onclick: () => step("remove", "Photo removed.") }, "Yes, remove it"),
+              h("button", { class: "btn", type: "button", onclick: () => draw() }, "Keep it")))
+          : h("div", { class: "row" },
+            plant.photo === file ? null : h("button", { class: "btn quiet", type: "button", onclick: () => step("top", "This photo is now on top.") }, "Put this one on top"),
+            h("button", { class: "btn danger", type: "button", onclick: () => draw(true) }, "Remove"))));
+  };
+  dialog.addEventListener("close", () => dialog.remove());
+  draw();
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+// --- Health checks ----------------------------------------------------------
+
+const STATES = { healthy: "Looks healthy", watch: "Keep an eye on it", problem: "Needs help" };
+const SIGNS = { leaf_colour: "Leaf colour", spots: "Spots", pests: "Pests", wilting: "Wilting", growth: "Growth" };
+const HOW_SURE = { high: "Quite sure", medium: "Fairly sure", low: "Not sure" };
+
+const badge = (r) => h("p", { class: "found" }, h("span", { class: `state ${r.state}` }, STATES[r.state]),
+  h("span", { class: "small" }, HOW_SURE[r.confidence]));
+
+function causeList(r) {
+  if (!r.causes.length) return null;
+  return h("div", {}, h("h3", {}, r.causes.length > 1 ? "Likely causes" : "Likely cause"),
+    h("ul", { class: "plain" }, r.causes.map((c) => h("li", {}, h("b", {}, c.name), ` (${c.sure}). `, c.why))));
+}
+
+function stepList(r) {
+  if (!r.steps.length) return null;
+  return h("div", {}, h("h3", {}, "What to do"),
+    h("ol", { class: "steps" }, r.steps.map((s) => h("li", {}, s.text,
+      s.product ? h("span", { class: "small" }, `Follow the label of the product (${s.product}).`) : null,
+      s.pets ? h("span", { class: "small" }, h("b", {}, "Pets: "), s.pets) : null))));
+}
+
+const lookFor = (r) => (r.look_for ? h("p", {}, h("b", {}, "At the next check: "), r.look_for) : null);
+
+function signList(r) {
+  const names = (look) => Object.keys(SIGNS).filter((k) => r.signs[k].look === look).map((k) => SIGNS[k].toLowerCase());
+  const line = (label, list) => (list.length ? h("li", {}, h("b", {}, label), list.join(", "), ".") : null);
+  return h("div", {}, h("h3", {}, "What the photos show"),
+    h("ul", { class: "plain" },
+      Object.keys(SIGNS).filter((k) => r.signs[k].look === "problem")
+        .map((k) => h("li", {}, h("b", {}, `${SIGNS[k]}: `), r.signs[k].note || "something is off.")),
+      line("Looks fine: ", names("fine")),
+      line("Couldn't tell: ", names("cannot_tell"))));
+}
+
+const changes = (r) => (r.changes ? h("p", {}, h("b", {}, "Since the earlier photos: "), r.changes) : null);
+
+// On the plant's page: the newest saved check, open while its follow-up is still to come.
+function healthPanel(plant) {
+  const r = plant.health;
+  const waiting = state.waiting?.[plant.id];
+  const start = (label, primary) => h("button", {
+    class: `btn${primary ? " primary" : ""}`, type: "button", onclick: () => healthForm(plant),
+  }, label);
+  const job = plant.care.jobs.find((j) => j.job === "health");
+  const pets = state.places.find((p) => p.id === plant.place_id)?.pets || [];
+  const newPets = r ? pets.filter((p) => !r.pets.includes(p)) : [];
+  return h("section", { class: "health" }, h("h2", {}, "Health"),
+    waiting ? h("div", { class: "ask" }, h("p", {}, "A health check is ready. It isn't saved yet."),
+      h("div", {}, h("button", { class: "btn primary", type: "button", onclick: () => healthForm(plant, waiting) }, "Look at it"))) : null,
+    r ? [
+      badge(r),
+      h("p", {}, r.summary),
+      h("p", { class: "small" }, `Checked on ${dayText(r.checked_on)}.${r.done_on && r.follow_up ? " Follow-up done." : ""}`),
+      job ? h("div", { class: "follow" }, h("span", { class: `next ${job.level}` }, job.text),
+        h("div", { class: "row" },
+          h("button", { class: "btn quiet", type: "button", "aria-label": "Change the day of the next health check", onclick: () => followUpForm(plant) }, "Change"),
+          doneButton(plant, job))) : null,
+      newPets.length && r.steps.length ? h("p", { class: "small" }, h("b", {}, "Pets: "),
+        `the ${newPets.join(" and ")} can reach this plant now, and this plan was made before that. Check again before you use any product.`) : null,
+      r.steps.length ? h("details", { open: Boolean(job) }, h("summary", {}, "Treatment plan"), causeList(r), stepList(r), lookFor(r)) : null,
+      h("details", {}, h("summary", {}, "What the photos showed"), changes(r), signList(r)),
+      plant.health_count > 1 ? pastChecks(plant) : null,
+    ] : h("p", { class: "mute" }, "Take a new photo and see how it's doing. If something is wrong, you get a plan."),
+    h("div", {}, start(r ? "Check its health again" : "Check its health", !waiting && Boolean(plant.species) && (!job || job.level !== "later"))));
+}
+
+function pastChecks(plant) {
+  const box = h("div", {}, h("p", { class: "mute" }, "Loading…"));
+  const el = h("details", {}, h("summary", {}, `Earlier checks (${plant.health_count - 1})`), box);
+  let loaded = false;
+  el.addEventListener("toggle", async () => {
+    if (!el.open || loaded) return;
+    loaded = true;
+    try {
+      const { checks } = await api(`plants/${plant.id}/health`);
+      box.replaceChildren(...checks.filter((c) => c.id !== plant.health.id).map((c) =>
+        h("div", { class: "past" }, h("h3", {}, dayText(c.checked_on)), badge(c), h("p", {}, c.summary), causeList(c), stepList(c))));
+    } catch (e) {
+      loaded = false;
+      box.replaceChildren(h("p", { class: "error" }, e.message));
+    }
+  });
+  return el;
+}
+
+const isoDay = (ahead) => {
+  const d = new Date();
+  d.setDate(d.getDate() + ahead);
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+};
+const followUpInput = (value) => h("input", { type: "date", name: "follow_up", value, min: isoDay(0), max: isoDay(365) });
+
+function followUpForm(plant) {
+  const day = followUpInput(plant.health.follow_up);
+  openForm({
+    title: `Next health check: ${plant.name}`,
+    save: "Save",
+    body: [field("Check again on", day, "Leave it empty if you don't want to check again.")],
+    async submit() {
+      await change(`plants/${plant.id}/health/${plant.health.id}`, { follow_up: day.value || null });
+      return () => toast("Saved.");
+    },
+  });
+}
+
+// waiting: the ID of a finished check to show straight away, without a new one.
+function healthForm(plant, waiting) {
+  const answer = h("div", { class: "answer", "aria-live": "polite", tabindex: -1 });
+  const ask = h("button", { class: "btn primary", type: "button", onclick: () => run() }, "Check its health");
+  let busy = false;
+  let result = null;
+  let saved = false;
+  const sync = () => { ask.disabled = busy || !picker.files.length; };
+  const picker = photoPicker(sync);
+  const soil = radios("soil", "How does the soil feel, a finger deep?",
+    [["wet", "Wet"], ["damp", "Damp"], ["dry", "Dry"], ["", "Didn't check"]], "");
+  const note = h("input", { type: "text", maxlength: 300, autocomplete: "off" });
+  const inputs = h("section", { class: "recognise" },
+    h("p", { class: "hint" }, "Best: the whole plant, and one sharp close-up of what worries you, in daylight. For pests, the underside of a leaf."),
+    picker.el, soil, field("Anything you noticed? (optional)", note, "Such as: leaves dropping since last week."),
+    h("div", {}, ask),
+    h("p", { class: "hint" }, `Each check costs a few cents.${plant.photos.length ? " Earlier photos are used to compare." : ""}`));
+  const day = followUpInput();
+  const dayField = field("Check again on", day, "This becomes the plant's next job. Leave it empty if you don't want one.");
+  const { form, dialog } = openForm({
+    title: `Health check: ${plant.name}`,
+    save: "Save",
+    body: [inputs, answer, dayField],
+    extra: h("button", { class: "btn danger", type: "button", hidden: true, onclick: discard }, "Throw away"),
+    async submit() {
+      if (!result) throw new Error("Do the check first.");
+      if (busy) throw new Error("Wait for the check to finish.");
+      const planned = day.value;
+      await change(`plants/${plant.id}/health`, { check: result.check, follow_up: planned || null });
+      saved = true;
+      return () => toast(planned ? `Saved. Next check: ${dayText(planned)}.` : "Saved.");
+    },
+    // An answer that was paid for isn't lost: it waits on the plant's page.
+    onclosed: () => { if (!saved && result) reload(); },
+  });
+  const save = form.querySelector("button[type=submit]");
+  const drop = form.querySelector(".actions .danger");
+  show(null);
+
+  async function reload() {
+    try { state = await api("register"); render(); } catch { /* the page still works */ }
+  }
+
+  async function discard() {
+    try {
+      await change(`plants/${plant.id}/health/forget`);
+      saved = true;
+      dialog.close();
+      render();
+      toast("Thrown away. Nothing was changed.");
+    } catch (e) { toast(e.message); }
+  }
+
+  function show(r) {
+    result = r?.usable ? r : null;
+    save.hidden = drop.hidden = !result;
+    dayField.hidden = !result || result.state === "healthy";
+    inputs.hidden = Boolean(result);
+    if (!r) return;
+    if (!result) {
+      answer.replaceChildren(h("p", {}, h("b", {}, "I can't judge it from this. "), r.summary), h("p", {}, r.better_photo));
+      return;
+    }
+    day.value = r.follow_up || "";
+    answer.replaceChildren(...[
+      badge(r), h("p", {}, r.summary), changes(r),
+      r.better_photo ? h("p", {}, h("b", {}, "To be surer: "), r.better_photo) : null,
+      r.better_photo ? h("div", {}, h("button", { class: "btn", type: "button", onclick: again }, "Add a photo and check again")) : null,
+      r.question ? h("div", { class: "ask" }, h("p", {}, h("b", {}, r.question.text)),
+        h("div", { class: "row" }, r.question.options.map((o) => h("button", { class: "btn", type: "button", onclick: () => reply(o) }, o))),
+        h("p", { class: "hint" }, "Your answer makes the plan more exact. It looks again, for a few cents more. If you don't know, the plan below is safe either way.")) : null,
+      causeList(r), stepList(r), lookFor(r), signList(r),
+      h("p", { class: "small" }, "This can be wrong. Nothing changes until you save. Your watering, feeding and repotting stay as they are."),
+    ].filter(Boolean));
+  }
+
+  // Back to the photos, with the ones already chosen still there.
+  function again() {
+    inputs.hidden = false;
+    dialog.scrollTop = 0;
+  }
+
+  async function work(message, start) {
+    if (busy) return;
+    busy = true;
+    sync();
+    const before = result;
+    save.disabled = true;
+    answer.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    const status = h("p", { class: "mute" }, message);
+    before ? answer.prepend(status) : answer.replaceChildren(status);
+    dialog.scrollTop = before ? 0 : dialog.scrollHeight;
+    try {
+      const r = await start();
+      if (!dialog.isConnected) {
+        await reload();
+        toast(`The health check of ${plant.name} is ready.`, "Open", () => { location.hash = `#plant/${plant.id}`; });
+        return;
+      }
+      // A second look that can't judge it doesn't take away the first answer.
+      show(r.usable || !before ? r : before);
+      dialog.scrollTop = 0;
+      answer.focus({ preventScroll: true });
+    } catch (e) {
+      if (!dialog.isConnected) return toast(e.message);
+      if (before) show(before);
+      const problem = h("p", { class: "error", role: "alert" }, e.message);
+      before ? answer.prepend(problem) : answer.replaceChildren(problem);
+    } finally {
+      busy = false;
+      save.disabled = false;
+      sync();
+    }
+  }
+
+  const run = () => work("Looking at the photos… This can take a minute.", () =>
+    checkPhotos(picker.files, { soil: form.elements.soil.value, note: note.value.trim() }, `plants/${plant.id}/health/start`));
+  const reply = (text) => work("Looking again… This can take a minute.", async () =>
+    checkAnswer((await api(`checks/${result.check}/reply`, { answer: text })).check));
+
+  if (waiting) {
+    inputs.hidden = true;
+    work("Opening the check…", () => checkAnswer(waiting));
+  }
 }
 
 async function confirmSpecies(plant) {
@@ -477,9 +775,13 @@ const MAX_PHOTOS = 4;
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // A phone may drop a long request, so the check runs on the server and the page asks for the answer.
-async function checkPhotos(files, query) {
+async function checkPhotos(files, query, path = "checks") {
   const params = new URLSearchParams({ ...query, sizes: files.map((f) => f.size).join(",") });
-  const { check } = await api(`checks?${params}`, new Blob(files));
+  const { check } = await api(`${path}?${params}`, new Blob(files));
+  return checkAnswer(check);
+}
+
+async function checkAnswer(check) {
   for (let missed = 0; ;) {
     await wait(1500);
     let got;
@@ -491,7 +793,7 @@ async function checkPhotos(files, query) {
       continue;
     }
     if (got.status === "failed") throw new Error(got.error);
-    if (got.status === "done") return got.suggestion;
+    if (got.status === "done") return { ...got.suggestion, check };
   }
 }
 

@@ -13,7 +13,7 @@ from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import checks, config, copies, photos, register
+from . import checks, config, copies, health, photos, register
 
 log = logging.getLogger("plants")
 
@@ -63,7 +63,7 @@ async def read_json(request: Request) -> dict:
 
 
 def answer(**extra) -> JSONResponse:
-    return JSONResponse({**register.everything(), **extra})
+    return JSONResponse({**register.everything(), "waiting": checks.waiting(), **extra})
 
 
 async def api_register(request: Request):
@@ -118,25 +118,40 @@ async def api_plant_photo(request: Request):
     data = await read_body(request, MAX_PHOTO)
     name = await run_in_threadpool(photos.store, plant_id, data)
     try:
-        old = register.set_photo(plant_id, name)
+        register.add_photo(plant_id, name, photos.taken_on(data).isoformat())
     except BaseException:
         photos.delete(name)
         raise
-    photos.delete(old)
+    return answer(added=name)
+
+
+async def api_photo_top(request: Request):
+    register.top_photo(request.path_params["id"], request.path_params["file"])
     return answer()
 
 
-async def api_check_start(request: Request):
-    """Start a photo check. The body is the photos one after the other; ?sizes= says where to cut."""
-    query = request.query_params
+async def api_photo_remove(request: Request):
+    register.remove_photo(request.path_params["id"], request.path_params["file"])
+    photos.delete(request.path_params["file"])
+    return answer()
+
+
+async def read_photos(request: Request) -> list[bytes]:
+    """The photos of a check: the body is one after the other, and ?sizes= says where to cut."""
     try:
-        sizes = [int(n) for n in query.get("sizes", "").split(",") if n]
+        sizes = [int(n) for n in request.query_params.get("sizes", "").split(",") if n]
     except ValueError:
         sizes = [-1]
     body = await read_body(request, MAX_PHOTO * 2)
     if any(n <= 0 for n in sizes) or sum(sizes) != len(body):
         raise HTTPException(400, "The photos didn't come through completely. Try again.")
-    blobs = [body[sum(sizes[:i]) : sum(sizes[: i + 1])] for i in range(len(sizes))]
+    return [body[sum(sizes[:i]) : sum(sizes[: i + 1])] for i in range(len(sizes))]
+
+
+async def api_check_start(request: Request):
+    """Start recognising a plant."""
+    query = request.query_params
+    blobs = await read_photos(request)
     if query.get("plant"):  # also look at the photo the plant has now
         current = register.photo_of(query["plant"])
         if current and (photos.PHOTO_DIR / current).is_file():
@@ -147,6 +162,37 @@ async def api_check_start(request: Request):
 
 async def api_check_get(request: Request):
     return JSONResponse(checks.get(request.path_params["id"]))
+
+
+async def api_health_start(request: Request):
+    query, plant_id = request.query_params, request.path_params["id"]
+    register.require_plant(plant_id)
+    blobs = await read_photos(request)
+    check = await run_in_threadpool(health.start, plant_id, blobs, query.get("soil", ""), query.get("note", ""))
+    return JSONResponse({"check": check})
+
+
+async def api_health_reply(request: Request):
+    return JSONResponse({"check": health.reply(request.path_params["id"], (await read_json(request)).get("answer"))})
+
+
+async def api_health_forget(request: Request):
+    checks.forget(request.path_params["id"])
+    return answer()
+
+
+async def api_health_save(request: Request):
+    await run_in_threadpool(health.save, request.path_params["id"], await read_json(request))
+    return answer()
+
+
+async def api_health_change(request: Request):
+    health.change(request.path_params["id"], request.path_params["check"], await read_json(request))
+    return answer()
+
+
+async def api_health_history(request: Request):
+    return JSONResponse({"checks": health.history(request.path_params["id"])})
 
 
 async def api_copy_save(request: Request):
@@ -228,9 +274,17 @@ routes = [
     post("/api/plants/{id}/remove", api_plant_remove),
     post("/api/plants/{id}/restore", api_plant_restore),
     post("/api/plants/{id}/photo", api_plant_photo),
+    post("/api/plants/{id}/photos/{file}/top", api_photo_top),
+    post("/api/plants/{id}/photos/{file}/remove", api_photo_remove),
     post("/api/plants/{id}/care/{job}", api_plant_care),
+    Route("/api/plants/{id}/health", api_health_history, methods=["GET"]),
+    post("/api/plants/{id}/health", api_health_save),
+    post("/api/plants/{id}/health/start", api_health_start),
+    post("/api/plants/{id}/health/forget", api_health_forget),
+    post("/api/plants/{id}/health/{check}", api_health_change),
     post("/api/checks", api_check_start),
     Route("/api/checks/{id}", api_check_get),
+    post("/api/checks/{id}/reply", api_health_reply),
     Route("/api/copy", api_copy_save),
     post("/api/copy", api_copy_load),
 ]

@@ -20,6 +20,17 @@ Plants keeps track of the household's indoor and garden plants. Open it from
   care** gets the care for that one. Care then follows the plant, but numbers and
   dates you set yourself stay. Suggestions can be wrong, so check a plant's risk
   for pets elsewhere too if it matters.
+- **Photos over time:** new photos join the earlier ones, each with the day it was
+  taken, so you can see a plant change. Tap a small photo to see it large, put it
+  on top or remove it.
+- **Health checks:** choose **Check its health** on a plant's page and add one or
+  more new photos. The app says how the plant is doing, compared with its earlier
+  photos. If something is wrong, you get the likely cause, what to do, and a day
+  to check again. If it isn't sure, it asks a simple question or for a better
+  photo. Nothing changes until you save. Then the next check shows up as the
+  plant's next job, and you can mark it done or move it. Your watering, feeding
+  and repotting stay as they are. A check can be wrong. Treatments are meant to be
+  safe for the pets that can reach the plant, but always follow a product's label.
 - **Rooms and garden beds:** each room has its floor and the direction its
   window faces.
 - **Pet safety:** a small paw next to the name means a pet can reach a plant
@@ -27,7 +38,7 @@ Plants keeps track of the household's indoor and garden plants. Open it from
   every floor and the garden, the dog only the ground floor and the garden. No
   paw can also mean the risk isn't known yet; the plant's own page says so.
 
-Health checks from photos, placement advice and phone reminders follow in later
+Placement advice and phone reminders follow in later
 versions.
 
 ## Moving your list from another copy of Plants
@@ -56,6 +67,9 @@ details are removed before they're saved.
 
 A photo check sends the photos you chose to Anthropic, the company behind Claude,
 together with the plant type if you typed one, whether it stands indoors or in the
-garden, and which way the window faces. Location and other hidden details are
+garden, and which way the window faces. A health check also sends up to three
+earlier photos of the plant, its care dates, the last health check, which pets can
+reach it, and what you typed for that check. It doesn't send the plant's name or
+notes. Location and other hidden details are
 removed first. Nothing is sent unless someone presses the button, and each check
 costs a few cents.

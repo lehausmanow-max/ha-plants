@@ -1,13 +1,15 @@
-"""Updating keeps everything: the database as version 0.2.0 made it, opened by this version.
+"""Updating keeps everything: the databases as 0.2.0 and 0.3.0 made them, opened by this version.
 
-The table layout below is a frozen copy of 0.2.0's. Never change it.
+The table layouts below are frozen copies of theirs. Never change them.
 """
 
+import os
 import sqlite3
+from datetime import date, datetime
 
 import pytest
 
-from plants import register
+from plants import photos, register
 
 V1 = """
 CREATE TABLE places (
@@ -37,11 +39,23 @@ INSERT INTO care VALUES ('ivy_hall', 'repot', 0, NULL);
 PRAGMA user_version = 1;
 """
 
+# What 0.3.0 added.
+V2 = """
+CREATE TABLE profiles (
+    plant_id TEXT PRIMARY KEY REFERENCES plants(id), light TEXT NOT NULL, water TEXT NOT NULL, humidity TEXT NOT NULL,
+    temperature TEXT NOT NULL, soil TEXT NOT NULL, feeding TEXT NOT NULL, repotting TEXT NOT NULL, pruning TEXT NOT NULL,
+    water_days INTEGER NOT NULL, feed_days INTEGER NOT NULL, repot_days INTEGER NOT NULL
+);
+INSERT INTO profiles VALUES ('ivy_hall', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 7, 30, 730);
+UPDATE plants SET photo = 'old_hall-1.jpg' WHERE id = 'old_hall';
+PRAGMA user_version = 2;
+"""
 
-def rows():
+
+def rows(*more):
     db = sqlite3.connect(register.DB_FILE)
     try:
-        return {t: db.execute(f"SELECT * FROM {t} ORDER BY rowid").fetchall() for t in ("places", "plants", "care")}
+        return {t: db.execute(f"SELECT * FROM {t} ORDER BY rowid").fetchall() for t in ("places", "plants", "care", *more)}
     finally:
         db.close()
 
@@ -75,3 +89,41 @@ def test_update_that_fails_halfway_leaves_the_old_list(old, monkeypatch):
     monkeypatch.undo()
     register.init()
     assert rows() == before
+
+
+@pytest.fixture
+def v2(old):
+    db = sqlite3.connect(register.DB_FILE)
+    db.executescript(V2)
+    db.close()
+    return old
+
+
+def test_list_from_0_3_0_is_kept_and_its_photos_start_the_timeline(v2):
+    before = rows("profiles")
+    saved = photos.PHOTO_DIR / "ivy_hall-1.jpg"
+    saved.write_bytes(b"photo")
+    day = datetime(2026, 12, 5, 12).timestamp()
+    os.utime(saved, (day, day))
+    register.init()
+    register.init()
+    assert rows("profiles") == before
+    assert saved.read_bytes() == b"photo"
+    # The file's own date; without a file, the day the plant was added. Removed plants keep theirs too.
+    expected = "2026-12-05" if date.today() >= date(2026, 12, 5) else "2026-12-01"
+    assert rows("photos", "health")["photos"] == [
+        ("ivy_hall-1.jpg", "ivy_hall", expected, None), ("old_hall-1.jpg", "old_hall", "2026-12-01", None),
+    ]  # fmt: skip
+    plant = v2.get("/api/register").json()["plants"][0]
+    assert (plant["health"], plant["health_count"], plant["profile"]["water_days"]) == (None, 0, 7)
+
+
+def test_update_from_0_3_0_that_fails_halfway_leaves_the_old_list(v2, monkeypatch):
+    before = rows("profiles")
+    monkeypatch.setattr(register, "HISTORY", register.HISTORY + "CREATE TABLE plants (broken);")
+    with pytest.raises(sqlite3.Error):
+        register.init()
+    assert rows("profiles") == before
+    monkeypatch.undo()
+    register.init()
+    assert rows("profiles") == before

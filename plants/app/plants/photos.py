@@ -6,6 +6,7 @@ A stored photo is redrawn onto a blank image, so nothing hidden in the original 
 
 import io
 import secrets
+from datetime import date, datetime
 
 from PIL import Image, ImageOps
 
@@ -42,9 +43,25 @@ def clean(data: bytes) -> Image.Image:
     return out
 
 
-def for_check(data: bytes) -> bytes:
+def taken_on(data: bytes) -> date:
+    """The day a photo was taken, from the camera's own note. Without one, or with a silly one, today.
+
+    Only the day is kept. Everything else in the note is dropped when the photo is cleaned.
+    """
+    today = date.today()
+    try:
+        exif = Image.open(io.BytesIO(data), formats=FORMATS).getexif()
+        note = exif.get_ifd(0x8769).get(0x9003) or exif.get(0x0132)
+        day = datetime.strptime(str(note)[:10], "%Y:%m:%d").date()
+    except Exception:  # no note, or a broken one
+        return today
+    return day if date(2000, 1, 1) <= day <= today else today
+
+
+def for_check(data: bytes, side: int = MAX_SIDE) -> bytes:
     """The cleaned photo as a JPEG, to send to the AI. Not saved anywhere."""
     img = clean(data)
+    img.thumbnail((side, side), Image.Resampling.LANCZOS)
     out = io.BytesIO()
     img.save(out, "JPEG", quality=85, icc_profile=img.info.get("icc_profile"))
     return out.getvalue()

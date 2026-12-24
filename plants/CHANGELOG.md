@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.0
+
+- **Save a Home Assistant backup before this update.** Your plants, photos, care
+  advice and dates stay as they are, but going back to 0.3.0 afterwards only
+  works with a backup.
+- **Check its health:** add a new photo on a plant's page and the app tells you
+  how the plant is doing, compared with its earlier photos. If something is
+  wrong, you get the likely cause, what to do, and a day to check again. When
+  two causes look alike it asks a simple question, and when it can't tell it
+  asks for a better photo.
+- **Next check:** after you save, the next check shows up as the plant's next
+  job, with the same yellow and red. Mark it done, or move it to another day.
+  Watering, feeding and repotting stay as you set them.
+- **Safe for the pets:** treatments start with the gentlest one that works, and
+  say what to watch for with the pets that can reach the plant.
+- **Photos over time:** a new photo no longer replaces the old one. All photos
+  line up by the day they were taken, and you can remove the ones you don't want.
+  Home Assistant backups slowly grow because of this.
+- Health checks use the same **Claude API key** as recognising plants. Each one
+  costs a few cents and only runs when you ask for it.
+
 ## 0.3.0
 
 - **Save a Home Assistant backup before this update.** Your plants, photos and

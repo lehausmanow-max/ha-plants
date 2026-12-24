@@ -24,7 +24,7 @@ DEFAULT = (10, 30, 730)
 SEASONS = {"feed": range(3, 10), "repot": range(3, 9)}
 BED_SEASONS = {"water": range(4, 10), "feed": range(3, 9)}
 # Counts as "due soon" this many days ahead.
-SOON = {"water": 1, "feed": 3, "repot": 14}
+SOON = {"water": 1, "feed": 3, "repot": 14, "health": 1}
 VERBS = {"water": "Water", "feed": "Feed", "repot": "Repot"}
 
 
@@ -78,11 +78,21 @@ def job_state(job: str, every: int, last: date | None, added: date, bed: bool, t
     return {"due": due.isoformat(), "level": level, "text": text}
 
 
-def schedule(plant: dict, saved: dict, bed: bool, today: date, advice: dict | None = None) -> dict:
+def follow_up_job(day: str, today: date) -> dict:
+    """The next look at a plant that isn't well, on the date someone accepted."""
+    ahead = (date.fromisoformat(day) - today).days
+    level = "late" if ahead < 0 else "soon" if ahead <= SOON["health"] else "later"
+    return {"job": "health", "due": day, "level": level, "text": f"Check health {when(date.fromisoformat(day), today)}"}
+
+
+def schedule(
+    plant: dict, saved: dict, bed: bool, today: date, advice: dict | None = None, follow_up: str | None = None
+) -> dict:
     """Every job of a plant, and the one to show first.
 
     saved: {job: {"every_days": number, 0 for never, None for the usual; "last_done": date text}}
     advice: the plant's saved care advice, with water_days, feed_days and repot_days (0 for never)
+    follow_up: the day to check the plant's health again, if there is one
     """
     usual = {job: advice[f"{job}_days"] for job in JOBS} if advice else estimates(plant["species"], plant["name"])
     added = date.fromisoformat(plant["created_at"][:10])
@@ -97,8 +107,11 @@ def schedule(plant: dict, saved: dict, bed: bool, today: date, advice: dict | No
         if every:
             out.update(job_state(job, every, date.fromisoformat(last) if last else None, added, bed, today))
         jobs.append(out)
+    if follow_up:
+        jobs.append(follow_up_job(follow_up, today))
     active = [j for j in jobs if j["level"] != "off"]
-    # Urgent jobs in the order of JOBS, so an old repotting never hides a dry plant.
+    # Urgent jobs in the order of JOBS, so an old repotting never hides a dry plant. A health check
+    # goes before care that's equally urgent, but never hides care that is due sooner.
     order = {"late": 0, "soon": 1, "later": 2}
-    active.sort(key=lambda j: (order[j["level"]], j["due"] if j["level"] == "later" else ""))
+    active.sort(key=lambda j: (order[j["level"]], j["job"] != "health", j["due"] if j["level"] == "later" else ""))
     return {"jobs": jobs, "next": active[0]["job"] if active else None}

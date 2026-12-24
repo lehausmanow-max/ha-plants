@@ -10,9 +10,9 @@ import re
 import zipfile
 from datetime import date
 
-from . import photos, register
+from . import health, photos, register
 
-FORMAT = 1
+FORMAT = 2  # 1: up to 0.3.0, without earlier photos and health checks
 MAX_UNPACKED = 200 * 1024 * 1024
 ID = re.compile(r"[a-z0-9_]{1,140}")
 NOT_A_COPY = "That file isn't a copy saved by Plants."
@@ -26,13 +26,15 @@ def save() -> bytes:
             "plants": [dict(r) for r in db.execute("SELECT * FROM plants ORDER BY rowid")],
             "care": [dict(r) for r in db.execute("SELECT * FROM care ORDER BY rowid")],
             "profiles": [dict(r) for r in db.execute("SELECT * FROM profiles ORDER BY rowid")],
+            "health": [dict(r) for r in db.execute("SELECT * FROM health ORDER BY rowid")],
+            "photos": [dict(r) for r in db.execute("SELECT * FROM photos ORDER BY rowid")],
         }
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("plants.json", json.dumps(data, ensure_ascii=False, indent=1))
-        for plant in data["plants"]:
-            if plant["photo"] and (photos.PHOTO_DIR / plant["photo"]).is_file():
-                z.write(photos.PHOTO_DIR / plant["photo"], f"photos/{plant['photo']}")
+        for photo in data["photos"]:
+            if (photos.PHOTO_DIR / photo["file"]).is_file():
+                z.write(photos.PHOTO_DIR / photo["file"], f"photos/{photo['file']}")
     return out.getvalue()
 
 
@@ -47,6 +49,23 @@ def _row(raw: dict, cleaned: dict) -> dict:
     return {"id": raw["id"], **cleaned, **dates}
 
 
+def _day(value: str) -> str:
+    return date.fromisoformat(value).isoformat()
+
+
+def _health_row(raw: dict) -> dict:
+    if not ID.fullmatch(raw["id"]):
+        raise ValueError("bad id")
+    return {
+        "id": raw["id"],
+        "plant_id": raw["plant_id"],
+        "checked_on": _day(raw["checked_on"]),
+        "result": json.dumps(health.clean_result(json.loads(raw["result"])), ensure_ascii=False),
+        "follow_up": _day(raw["follow_up"]) if raw.get("follow_up") else None,
+        "done_on": _day(raw["done_on"]) if raw.get("done_on") else None,
+    }
+
+
 def load(blob: bytes) -> None:
     """Replace the rooms here with the copy. Refused when there are plants, so nothing is lost."""
     if register.everything()["plants"]:
@@ -58,7 +77,7 @@ def load(blob: bytes) -> None:
                 if sum(i.file_size for i in z.infolist()) > MAX_UNPACKED:
                     raise register.Problem("That file is too large.")
                 data = json.loads(z.read("plants.json"))
-                if data["format"] != FORMAT:
+                if data["format"] not in (1, FORMAT):
                     raise register.Problem("That copy was saved by a different version of Plants. Update Plants first.")
                 places = [_row(p, register.clean_place(p)) for p in data["places"]]
                 jobs = [
@@ -68,16 +87,34 @@ def load(blob: bytes) -> None:
                 profiles = [
                     {"plant_id": p["plant_id"], **register.clean_profile(p)} for p in data.get("profiles", [])
                 ]
+                checked = [_health_row(c) for c in data.get("health", [])]
+                pictures = data.get("photos")
+                if pictures is None:
+                    pictures = [
+                        {"file": p["photo"], "plant_id": p["id"], "taken_on": p["created_at"][:10]}
+                        for p in data["plants"] if p.get("photo")
+                    ]  # fmt: skip
                 plants = []
                 for p in data["plants"]:
                     row = _row(p, register.clean_plant({**p, "species_sure": bool(p["species_sure"])}))
                     row["moisture_entity"] = p.get("moisture_entity")
-                    row["photo"] = None
-                    if p.get("photo") and f"photos/{p['photo']}" in z.namelist():
-                        # Cleaned again, so a copy can't bring in a photo with location data.
-                        row["photo"] = photos.store(row["id"], z.read(f"photos/{p['photo']}"))
-                        stored.append(row["photo"])
+                    row["photo"] = p.get("photo")
                     plants.append(row)
+                new_names, timeline, inside = {}, [], set(z.namelist())
+                known = {p["id"] for p in plants}
+                for p in pictures:
+                    if p["plant_id"] not in known:
+                        raise ValueError("photo without a plant")
+                    if f"photos/{p['file']}" not in inside:
+                        continue
+                    row = {"plant_id": p["plant_id"], "taken_on": _day(p["taken_on"]), "health_id": p.get("health_id")}
+                    # Cleaned again, so a copy can't bring in a photo with location data.
+                    row["file"] = photos.store(p["plant_id"], z.read(f"photos/{p['file']}"))
+                    stored.append(row["file"])
+                    new_names[p["file"]] = row["file"]
+                    timeline.append(row)
+                for row in plants:
+                    row["photo"] = new_names.get(row["photo"])
         except register.Problem:
             raise
         except (zipfile.BadZipFile, KeyError, TypeError, ValueError, AttributeError) as exc:
@@ -86,7 +123,9 @@ def load(blob: bytes) -> None:
         with register.connect() as db:
             if db.execute("SELECT 1 FROM plants WHERE removed_at IS NULL").fetchone():
                 raise register.Problem("There are plants on this list already.")
-            old_photos = [r[0] for r in db.execute("SELECT photo FROM plants WHERE photo IS NOT NULL")]
+            old_photos = [r[0] for r in db.execute("SELECT file FROM photos")]
+            db.execute("DELETE FROM photos")
+            db.execute("DELETE FROM health")
             db.execute("DELETE FROM care")
             db.execute("DELETE FROM profiles")
             db.execute("DELETE FROM plants")
@@ -100,6 +139,10 @@ def load(blob: bytes) -> None:
                     register._insert(db, "care", row)
                 for row in profiles:
                     register._insert(db, "profiles", row)
+                for row in checked:
+                    register._insert(db, "health", row)
+                for row in timeline:
+                    register._insert(db, "photos", row)
             except Exception as exc:
                 raise register.Problem(NOT_A_COPY) from exc
     except BaseException:

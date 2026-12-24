@@ -60,6 +60,31 @@ def test_estimate_follows_the_plant_type_then_the_name():
     assert care.estimates("Ficus", "Big one")["water"] == 10
 
 
+def follow(day, **saved):
+    return care.schedule({"species": "", "name": "X", "created_at": "2026-06-10"}, saved, False, JUNE, None, day)
+
+
+@pytest.mark.parametrize(
+    "day, level, text",
+    [
+        ("2026-06-17", "later", "Check health in 7 days"),
+        ("2026-06-11", "soon", "Check health tomorrow"),
+        ("2026-06-10", "soon", "Check health today"),
+        ("2026-06-08", "late", "Check health 2 days late"),
+    ],
+)
+def test_follow_up_is_the_next_job(day, level, text):
+    result = follow(day, water=done(1))
+    assert result["next"] == "health"
+    assert (job(result, "health")["level"], job(result, "health")["text"]) == (level, text)
+
+
+def test_follow_up_never_hides_care_that_is_due_sooner():
+    assert follow("2026-06-17", water=done(10))["next"] == "water"  # water today, check next week
+    assert follow("2026-06-10", water=done(12))["next"] == "water"  # water late, check today
+    assert follow("2026-06-08", water=done(12))["next"] == "health"  # both late
+
+
 def test_no_feeding_or_repotting_in_winter():
     winter = date(2026, 12, 24)
     result = plan(today=winter, added="2026-12-24", feed=done(40, winter))

@@ -40,3 +40,24 @@ def assess(kind: str, floor: int | None, risk_cats: str, risk_dogs: str) -> dict
         parts.append("Also a risk for dogs, so keep it off the ground floor and out of the garden.")
     level = "high" if serious else "mid" if mild else "unknown" if unknown else "none"
     return {"level": level, "text": " ".join(parts)}
+
+
+# A safety net under the AI, which is told never to suggest these. (words, pets at risk, what to say)
+UNSAFE = (
+    (("permethrin", "pyrethr", "cypermethrin", "deltamethrin", "bifenthrin"), ("cat",), "can be deadly for cats"),
+    (("essential oil", "tea tree", "eucalyptus oil", "peppermint oil", "citronella", "clove oil"),
+     ("cat", "dog"), "can poison pets"),
+    (("metaldehyde", "slug pellet", "snail pellet"), ("cat", "dog"), "can be deadly for pets"),
+    (("cocoa", "bone meal", "bonemeal", "blood meal"), ("cat", "dog"), "is harmful when a pet eats it"),
+)  # fmt: skip
+
+
+def treatment_warning(text: str, reach: list[str]) -> str:
+    """A warning when a treatment names something dangerous for a pet that can reach the plant, or empty."""
+    low = text.lower()
+    for words, pets, why in UNSAFE:
+        for word in words:
+            if word in low and any(p in reach for p in pets):
+                name = "Pyrethrin" if word == "pyrethr" else word.capitalize()
+                return f"{name} {why}. Don't use it here."
+    return ""

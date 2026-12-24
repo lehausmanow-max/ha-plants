@@ -4,6 +4,7 @@ IDs are readable slugs (monstera_bathroom), set once. They never change, even wh
 renamed or moved, and are never reused: removed plants and places keep their row.
 """
 
+import json
 import re
 import sqlite3
 import unicodedata
@@ -13,7 +14,7 @@ from datetime import date, datetime, timedelta, timezone
 from . import care, config, safety
 
 DB_FILE = config.DATA_DIR / "plants.db"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 KINDS = ("room", "bed")
 FLOORS = (0, 1, 2)
 # "none" is a room without a window; no value means not known yet.
@@ -71,6 +72,25 @@ CREATE TABLE profiles (
     repot_days INTEGER NOT NULL
 );
 """
+# Added in version 3: every photo with its day, and the health checks someone saved.
+# plants.photo stays the one on top; it's also in photos.
+HISTORY = """
+CREATE TABLE health (
+    id TEXT PRIMARY KEY,
+    plant_id TEXT NOT NULL REFERENCES plants(id),
+    checked_on TEXT NOT NULL,
+    result TEXT NOT NULL,
+    follow_up TEXT,
+    done_on TEXT
+);
+CREATE TABLE photos (
+    file TEXT PRIMARY KEY,
+    plant_id TEXT NOT NULL REFERENCES plants(id),
+    taken_on TEXT NOT NULL,
+    health_id TEXT REFERENCES health(id)
+);
+INSERT INTO photos SELECT photo, id, saved_on(photo, created_at), NULL FROM plants WHERE photo IS NOT NULL;
+"""
 ADVICE = ("light", "water", "humidity", "temperature", "soil", "feeding", "repotting", "pruning")
 ADVICE_DAYS = tuple(f"{job}_days" for job in care.JOBS)
 ADVICE_LENGTH = 400
@@ -104,16 +124,27 @@ def connect():
         db.close()
 
 
+def _saved_on(file: str, created_at: str) -> str:
+    """The day a photo from before version 3 was saved: the file's own date, if that can be right."""
+    first = created_at[:10]
+    try:
+        day = date.fromtimestamp((config.DATA_DIR / "photos" / file).stat().st_mtime)
+    except OSError:
+        return first
+    return day.isoformat() if first <= day.isoformat() and day <= date.today() else first
+
+
 def init() -> None:
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     with connect() as db:
         version = db.execute("PRAGMA user_version").fetchone()[0]
         if version > SCHEMA_VERSION:
             raise RuntimeError("This database was made by a newer version of Plants.")
-        if version == 0:
-            db.executescript(f"BEGIN; {SCHEMA} {PROFILES} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;")
-        elif version == 1:  # made by 0.2.0: only adds an empty table, everything else stays as it is
-            db.executescript(f"BEGIN; {PROFILES} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;")
+        # Only adds tables. What older versions made (1: 0.2.0, 2: 0.3.0) stays as it is.
+        missing = " ".join((SCHEMA, PROFILES, HISTORY)[version:])
+        if missing:
+            db.create_function("saved_on", 2, _saved_on)
+            db.executescript(f"BEGIN; {missing} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;")
 
 
 def now() -> str:
@@ -229,12 +260,20 @@ def _place_out(row) -> dict:
     return out
 
 
-def _plant_out(row, place, saved_care: dict, profile: dict | None) -> dict:
+def health_out(row) -> dict:
+    return {**json.loads(row["result"]), **{k: row[k] for k in ("id", "checked_on", "follow_up", "done_on")}}
+
+
+def _plant_out(row, place, saved_care: dict, profile: dict | None, pictures: list, checked: list) -> dict:
     out = {k: row[k] for k in PLANT_COLUMNS if k not in ("created_at", "removed_at", "moisture_entity")}
     out["species_sure"] = bool(row["species_sure"])
     out["safety"] = safety.assess(place["kind"], place["floor"], row["risk_cats"], row["risk_dogs"])
-    out["care"] = care.schedule(dict(row), saved_care, place["kind"] == "bed", date.today(), profile)
+    newest = health_out(checked[-1]) if checked else None
+    follow_up = newest["follow_up"] if newest and not newest["done_on"] else None
+    out["care"] = care.schedule(dict(row), saved_care, place["kind"] == "bed", date.today(), profile, follow_up)
     out["profile"] = profile
+    out["photos"] = [{k: p[k] for k in ("file", "taken_on", "health_id")} for p in pictures]
+    out["health"], out["health_count"] = newest, len(checked)
     return out
 
 
@@ -250,10 +289,21 @@ def everything() -> dict:
         profiles = {
             r["plant_id"]: {k: r[k] for k in (*ADVICE, *ADVICE_DAYS)} for r in db.execute("SELECT * FROM profiles")
         }
+        pictures, checked = {}, {}
+        for r in db.execute("SELECT * FROM photos ORDER BY taken_on, rowid"):
+            pictures.setdefault(r["plant_id"], []).append(r)
+        for r in db.execute("SELECT * FROM health ORDER BY checked_on, rowid"):
+            checked.setdefault(r["plant_id"], []).append(r)
     by_id = {p["id"]: p for p in places}
     return {
         "places": [_place_out(p) for p in places],
-        "plants": [_plant_out(p, by_id[p["place_id"]], saved.get(p["id"], {}), profiles.get(p["id"])) for p in plants],
+        "plants": [
+            _plant_out(
+                p, by_id[p["place_id"]], saved.get(p["id"], {}), profiles.get(p["id"]),
+                pictures.get(p["id"], []), checked.get(p["id"], []),
+            )
+            for p in plants
+        ],  # fmt: skip
     }
 
 
@@ -400,9 +450,37 @@ def set_care(plant_id: str, job: str, data: dict) -> None:
             db.execute(f"UPDATE care SET {column} = ? WHERE plant_id = ? AND job = ?", (value, plant_id, job))
 
 
-def set_photo(plant_id: str, name: str | None) -> str | None:
-    """Point the plant at a new photo; returns the old file name so it can be deleted."""
+def add_photo(plant_id: str, name: str, taken_on: str) -> None:
+    """Add a photo to the plant's timeline. The newest goes on top; an older one only joins the row."""
     with connect() as db:
-        old = _live(db, "plants", plant_id)["photo"]
+        plant = _live(db, "plants", plant_id)
+        top = db.execute("SELECT taken_on FROM photos WHERE file = ?", (plant["photo"],)).fetchone()
+        _insert(db, "photos", {"file": name, "plant_id": plant_id, "taken_on": taken_on})
+        if top is None or taken_on >= top["taken_on"]:
+            _update(db, "plants", plant_id, {"photo": name})
+
+
+def _photo(db, plant_id: str, name: str):
+    _live(db, "plants", plant_id)
+    if not db.execute("SELECT 1 FROM photos WHERE file = ? AND plant_id = ?", (name, plant_id)).fetchone():
+        raise NotFound
+
+
+def top_photo(plant_id: str, name: str) -> None:
+    with connect() as db:
+        _photo(db, plant_id, name)
         _update(db, "plants", plant_id, {"photo": name})
-    return old
+
+
+def remove_photo(plant_id: str, name: str) -> None:
+    """Take a photo off the timeline. When it was on top, the newest of the others takes over."""
+    with connect() as db:
+        _photo(db, plant_id, name)
+        db.execute("DELETE FROM photos WHERE file = ?", (name,))
+        if _live(db, "plants", plant_id)["photo"] == name:
+            # Photos from a health check are often close-ups, so they come second.
+            row = db.execute(
+                "SELECT file FROM photos WHERE plant_id = ? ORDER BY health_id IS NULL DESC, taken_on DESC, rowid DESC",
+                (plant_id,),
+            ).fetchone()
+            _update(db, "plants", plant_id, {"photo": row["file"] if row else None})

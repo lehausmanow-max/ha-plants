@@ -94,7 +94,7 @@ a { color: var(--leaf); }
 /* One plant */
 .back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 8px; font-weight: 600; text-decoration: none; }
 .plant { display: grid; gap: 20px; }
-.plant .photo { display: grid; gap: 10px; align-content: start; }
+.plant .photo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; }
 .plant .pic { width: 100%; max-height: 42vh; border-radius: var(--r); }
 .plant .pic.none { height: 150px; }
 .plant .pic.none .leaf { width: 72px; height: 72px; }
@@ -107,6 +107,32 @@ a { color: var(--leaf); }
 .care li .row { flex: none; flex-wrap: nowrap; gap: 4px; }
 .care .btn.quiet { padding-inline: 8px; }
 .notes { white-space: pre-line; }
+.health { display: grid; gap: 10px; }
+.health > .ask { margin-top: 2px; }
+.follow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-block: 1px solid var(--line); }
+.follow .row { flex: none; flex-wrap: nowrap; gap: 4px; }
+.follow .btn.quiet { padding-inline: 8px; }
+.health summary { min-height: 44px; padding: 10px 0; font-weight: 600; cursor: pointer; }
+.health details > :not(summary) { margin-bottom: 14px; }
+.past { display: grid; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.state { display: inline-block; padding: 2px 9px; border-radius: 7px; font-weight: 650; }
+.state.healthy { background: var(--leaf-soft); color: var(--leaf); }
+.state.watch { background: var(--yellow); color: #2b2100; }
+.state.problem { background: var(--red); color: #ffffff; }
+.plain, .steps { display: grid; gap: 8px; margin: 6px 0 0; }
+.plain { padding: 0; list-style: none; }
+.steps { padding-left: 22px; }
+.steps .small { display: block; margin-top: 2px; }
+
+/* Photos over time */
+.over-time { display: grid; gap: 8px; min-width: 0; }
+.strip { display: flex; gap: 8px; margin: 0; padding: 4px; overflow-x: auto; list-style: none; }
+.strip li { flex: none; }
+.strip button { display: grid; gap: 4px; justify-items: center; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--mute); font: inherit; font-size: 14px; cursor: pointer; }
+.strip img { width: 84px; height: 84px; border-radius: 10px; object-fit: cover; background: var(--leaf-soft); }
+.viewer { width: min(900px, 100vw - 24px); }
+.viewer > img { display: block; width: 100%; max-height: 62dvh; object-fit: contain; background: #000; }
+.viewer .under { display: grid; gap: 10px; padding: 14px 16px; }
 .advice h2 { margin-bottom: 4px; }
 .advice dl { margin: 0; }
 .advice dl > div { display: grid; grid-template-columns: 110px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
