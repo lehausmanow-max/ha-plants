@@ -4,8 +4,8 @@ Claude Code updates this file at the end of every session, then pushes it. The P
 and the weekly architecture check read it from GitHub. The repo is public: no names, addresses,
 keys or other personal details here.
 
-**Updated:** 2026-12-24 (AI for photos decided)
-**Released version:** 0.1.0
+**Updated:** 2026-12-24 (0.1.1 released)
+**Released version:** 0.1.1
 **Phase:** 0, set up
 
 ## Done
@@ -15,6 +15,8 @@ keys or other personal details here.
 - Plants 0.1.0 installed and running in Home Assistant.
 - Plants project set up with Legion threads.
 - AI for photos decided: the Claude API with a key just for Plants.
+- Alex confirmed that Plants shows in the Home Assistant sidebar.
+- 0.1.1 released: a hidden Claude API key field in the app's options. Nothing uses the key yet.
 
 ## Next
 
@@ -25,10 +27,8 @@ keys or other personal details here.
 
 ## Waiting on Alex
 
-- Check that Plants opens from the Home Assistant sidebar on both logins.
-- Say yes to releasing 0.1.1, which adds a Claude API key field to the app's options. Until then
-  the key has no place in Home Assistant.
-- Create the Claude API key for Plants, put it in the app's options in Home Assistant and in
+- Update Plants to 0.1.1 in Home Assistant.
+- Put the Claude API key (created 2026-12-24) in the app's options in Home Assistant and in
   `dev/.env` on the Legion, and give its expiry date (never the key) so it can be noted here.
 
 ## Decisions
@@ -46,4 +46,4 @@ Lines starting with `ARCH:` are read by the weekly architecture check. Format:
 
 - ARCH: 2026-12-24: new planned Home Assistant app "Plants" (repo ha-plants, folder C:\dev\ha-plants on the Legion, port 8100 locally); may affect Raspberry Pi load, backup size, GitHub account
 - ARCH: 2026-12-24: Home Assistant app "Plants", planned → 0.1.0 installed and running; may affect Raspberry Pi load, backup size
-- ARCH: 2026-12-24: AI for Plants photos, undecided → Claude API with its own key, separate from Wardrobe's (key not created yet); may affect Claude API costs, keys to renew
+- ARCH: 2026-12-24: AI for Plants photos, undecided → Claude API with its own key, separate from Wardrobe's (key created, not in use yet); may affect Claude API costs, keys to renew
