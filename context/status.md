@@ -4,7 +4,7 @@ Claude Code updates this file at the end of every session, then pushes it. The P
 and the weekly architecture check read it from GitHub. The repo is public: no names, addresses,
 keys or other personal details here.
 
-**Updated:** 2026-12-24 (0.2.0 released)
+**Updated:** 2026-12-24 (0.2.0 installed, list moved into Home Assistant)
 **Released version:** 0.2.0
 **Phase:** 1, plant register
 
@@ -22,19 +22,16 @@ keys or other personal details here.
 - 0.2.0 released: the plant list (first part of Phase 1). Rooms and garden beds, plants with a
   photo and stable ID, a small pet-risk icon, a simple care schedule (water, feed, repot), and
   saving and loading a copy of the list. First version with a database.
-- The household's starting list is in the preview on the Legion only (`dev/data/`, not in git).
+- 0.2.0 installed, and the household's list moved into Home Assistant with a saved copy. The list
+  in Home Assistant is now the real one; `dev/data/` on the Legion is an old copy for testing.
 
 ## Next
 
-1. Move the list into Home Assistant after the update: in the Legion preview choose Rooms >
-   Save a copy, then in Plants in Home Assistant choose "Load a saved copy". Not tried inside
-   Home Assistant yet. Keep `dev/data/` on the Legion until this has worked.
-2. Next build: the AI suggests a plant's type and care profile from a photo.
-3. Garden beds, their sun and soil: still to be answered.
+1. Next build: the AI suggests a plant's type and care profile from a photo.
+2. Garden beds, their sun and soil: still to be answered.
 
 ## Waiting on Alex
 
-- Click **Update** for Plants 0.2.0 in Home Assistant.
 - Confirm that the Claude API key is also saved in the app's options in Home Assistant. Needed
   before the first photo feature is released.
 - Before 2027-06-30: replace the Claude API key for Plants, which expires that day (created
