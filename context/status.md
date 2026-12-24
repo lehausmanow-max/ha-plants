@@ -4,8 +4,8 @@ Claude Code updates this file at the end of every session, then pushes it. The P
 and the weekly architecture check read it from GitHub. The repo is public: no names, addresses,
 keys or other personal details here.
 
-**Updated:** 2026-12-24 (0.2.0 installed, list moved into Home Assistant)
-**Released version:** 0.2.0
+**Updated:** 2026-12-24 (0.3.0 released, waiting for Update)
+**Released version:** 0.3.0
 **Phase:** 1, plant register
 
 ## Done
@@ -24,16 +24,25 @@ keys or other personal details here.
   saving and loading a copy of the list. First version with a database.
 - 0.2.0 installed, and the household's list moved into Home Assistant with a saved copy. The list
   in Home Assistant is now the real one; `dev/data/` on the Legion is an old copy for testing.
+- 0.3.0 released: recognising a plant from photos, with pet risk and care advice, saved only after
+  someone confirms. Care dates follow the advice; numbers and dates set by hand stay.
+- First check with a real photo done in the preview on the Legion: it finished and the plant was
+  saved as a rubber plant with its photo and care advice. About 3 cents.
+- The Claude API key works on the Legion, and is also saved in the app's options in Home Assistant.
+- Update from 0.2.0 tested: lists made by the real 0.2.0 (a made-up one with photos, care dates and
+  history, and the Legion's old copy) opened in 0.3.0 with every row and photo unchanged. The app
+  stores everything in `/data`, which Home Assistant keeps across updates.
 
 ## Next
 
-1. Next build: the AI suggests a plant's type and care profile from a photo.
-2. Garden beds, their sun and soil: still to be answered.
+1. After the update in Home Assistant: recognise the unknown plants from photos there.
+2. Health checks from photos (Phase 2).
+3. Garden beds, their sun and soil: still to be answered.
 
 ## Waiting on Alex
 
-- Confirm that the Claude API key is also saved in the app's options in Home Assistant. Needed
-  before the first photo feature is released.
+- Update Plants to 0.3.0 in Home Assistant. Save a Home Assistant backup first: 0.3.0 adds a table
+  to the database, so going back to 0.2.0 needs that backup.
 - Before 2027-06-30: replace the Claude API key for Plants, which expires that day (created
   2026-12-24), in both places.
 
@@ -58,3 +67,4 @@ Lines starting with `ARCH:` are read by the weekly architecture check. Format:
 - ARCH: 2026-12-24: Home Assistant app "Plants", planned → 0.1.0 installed and running; may affect Raspberry Pi load, backup size
 - ARCH: 2026-12-24: AI for Plants photos, undecided → Claude API with its own key, separate from Wardrobe's (key created, not in use yet, expires 2027-06-30); may affect Claude API costs, keys to renew
 - ARCH: 2026-12-24: Plants 0.1.1 → 0.2.0, first version that stores data (SQLite database and photos in its own data folder); may affect backup size
+- ARCH: 2026-12-24: Plants 0.2.0 → 0.3.0, first version that sends photos to the Claude API, only when someone asks for a check (about 3 cents each); may affect Claude API costs
