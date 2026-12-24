@@ -4,9 +4,9 @@ Claude Code updates this file at the end of every session, then pushes it. The P
 and the weekly architecture check read it from GitHub. The repo is public: no names, addresses,
 keys or other personal details here.
 
-**Updated:** 2026-12-24 (0.3.0 released, waiting for Update)
+**Updated:** 2026-12-24 (health checks built, not released)
 **Released version:** 0.3.0
-**Phase:** 1, plant register
+**Phase:** 2, health from photos
 
 ## Done
 
@@ -32,17 +32,29 @@ keys or other personal details here.
 - Update from 0.2.0 tested: lists made by the real 0.2.0 (a made-up one with photos, care dates and
   history, and the Legion's old copy) opened in 0.3.0 with every row and photo unchanged. The app
   stores everything in `/data`, which Home Assistant keeps across updates.
+- 0.3.0 installed: Home Assistant runs it with the household's real list.
+- Health checks built (Phase 2), not released: photos over time with their dates, a check from new
+  photos next to earlier ones, a question when causes look alike, a treatment plan that names the
+  pets that can reach the plant, and a follow-up that shows as the plant's next job. Nothing changes
+  until someone saves; care dates and numbers stay. The code is in the Legion folder, not committed,
+  waiting for the owner to try it.
+- Update from 0.3.0 tested: lists made by the real 0.3.0 (a made-up one with 18 plants, photos, care
+  advice, dates and history, and the Legion's old copy) opened in the new version with every row and
+  photo unchanged.
 
 ## Next
 
-1. After the update in Home Assistant: recognise the unknown plants from photos there.
-2. Health checks from photos (Phase 2).
-3. Garden beds, their sun and soil: still to be answered.
+1. The app's owner tries the health checks on the Legion; change what they ask for. The first check
+   there is also the first one with the real Claude: so far only tried with made-up answers.
+2. Release it as 0.4.0 when someone says "release it" (version and changelog still to do). It adds
+   two tables to the database, so going back to 0.3.0 needs a Home Assistant backup from before.
+3. Recognise the unknown plants from photos in Home Assistant.
+4. Garden beds, their sun and soil: still to be answered. Needed for light and placement (Phase 3).
+5. Photos are now kept instead of replaced, so backups grow. A saved copy of the list can be loaded
+   up to 200 MB; look at that limit when the list gets near it.
 
 ## Waiting on Alex
 
-- Update Plants to 0.3.0 in Home Assistant. Save a Home Assistant backup first: 0.3.0 adds a table
-  to the database, so going back to 0.2.0 needs that backup.
 - Before 2027-06-30: replace the Claude API key for Plants, which expires that day (created
   2026-12-24), in both places.
 
