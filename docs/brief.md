@@ -28,8 +28,9 @@ The household has a cat and a dog. Which pets can reach a plant depends on where
 | Garden and ground floor | Cat and dog |
 | First and second floor | Cat only |
 
-- Every plant records whether it is toxic to cats and to dogs, separately.
-- The app warns when a plant is toxic to a pet that can reach its spot, and checks again whenever the plant moves.
+- Every plant records its risk for cats and for dogs, separately: safe, mild (usually a mild upset), high (can be serious) or not known yet.
+- Pet safety stays in the background. A plant that's a risk to a pet that can reach it gets one small icon: yellow for a mild risk, red for a high one. The details are one quiet line on the plant's card. No big warnings.
+- The app works the risk out again whenever the plant moves.
 - Cats climb, so a high shelf doesn't make a plant safe.
 - Treatments must be safe for the pets that can reach the plant.
 
@@ -48,8 +49,9 @@ Each phase below is a proposal. The Project's roadmap page holds the plan as it 
 - Add a plant from photos: the AI suggests the species and a care profile, and she confirms or corrects it.
 - Each plant has a place: a room and its floor (indoors) or a bed (garden), plus a spot such as "east window sill".
 - Each plant has a care profile: light, water, humidity, temperature, soil, feeding, repotting and pruning.
-- Each plant shows whether it's safe for the pets that can reach its spot (see Pets).
-- A list and a card per plant, easy to use on a phone.
+- Each plant shows a small icon when it's a risk to a pet that can reach it (see Pets).
+- A list by floor and room, and a card per plant, easy to use on a phone. The care that's due comes first; the plant's spot isn't shown on either.
+- A simple care schedule, moved forward from Phase 4: watering, feeding and repotting, with how often, when it was last done, and a button to mark it done. How often starts as an estimate by plant type, marked as an estimate and easy to change. The top line of each plant in the list is its next job: yellow when it's due soon, red when it's late.
 
 ### Phase 2: Health from photos
 
@@ -67,7 +69,7 @@ Each phase below is a proposal. The Project's roadmap page holds the plan as it 
 
 ### Phase 4: Care schedule and reminders
 
-- Watering, feeding, repotting and treatment follow-ups per plant.
+- The simple schedule is in Phase 1. This phase adds treatment follow-ups and better timing, by season and by how the plant is doing.
 - Reminders on her phone through Home Assistant notifications. These must fit the household's wider reminders setup (Wardrobe's morning notification belongs to the same family).
 
 ### Later: Home Assistant entities, sensors and dashboards

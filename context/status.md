@@ -4,7 +4,7 @@ Claude Code updates this file at the end of every session, then pushes it. The P
 and the weekly architecture check read it from GitHub. The repo is public: no names, addresses,
 keys or other personal details here.
 
-**Updated:** 2026-12-24 (plant list built, not released)
+**Updated:** 2026-12-24 (plant list with care schedule built, not released)
 **Released version:** 0.1.1
 **Phase:** 1, plant register
 
@@ -20,7 +20,8 @@ keys or other personal details here.
 - 0.1.1 installed and running in Home Assistant.
 - Claude API key for Plants saved in `dev/.env` on the Legion. Not tried against the Claude API yet.
 - Plant list built (first part of Phase 1), not released: rooms and garden beds, plants with a
-  photo and stable ID, pet safety, and saving and loading a copy of the list. The code is in the
+  photo and stable ID, a small pet-risk icon, a simple care schedule (water, feed, repot), and
+  saving and loading a copy of the list. Changed after the first round of feedback. The code is in the
   Legion folder, not committed yet, waiting for the owner to try it.
 - The household's starting list is in the preview on the Legion only (`dev/data/`, not in git).
 
@@ -48,6 +49,8 @@ keys or other personal details here.
 | 2026-12-24 | Built in Claude Code on the Legion, in Alex's Windows user, pushed to Alex's GitHub | Simplest for her: everything is already signed in |
 | 2026-12-24 | AI for photos: the Claude API, with a key just for Plants | Plant photos aren't private, the local AI only runs on demand, and a separate key can be replaced without touching Wardrobe |
 | 2026-12-24 | One plant list shared by the household | One place to look after all plants |
+| 2026-12-24 | Pet safety is one small yellow or red icon, not a warning | Care matters more day to day |
+| 2026-12-24 | A simple care schedule moves from Phase 4 to Phase 1, without phone reminders | The next job is the most useful thing to see first |
 | 2026-12-24 | The list moves into Home Assistant as a saved copy, not through GitHub | The repo is public |
 
 ## Architecture impact
