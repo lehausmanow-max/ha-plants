@@ -96,9 +96,9 @@ Anything installed in Home Assistant itself belongs to the Home Assistant projec
 
 ## AI for photos
 
-Recommended: the Claude API with a key just for Plants, with its expiry date written down. Plant photos aren't private, and the local AI on the Legion only runs on demand, so it can't serve the app all day. Keep the AI behind one small interface so a local model could be added later.
+Decided on 2026-12-24: the Claude API, with a key just for Plants, separate from Wardrobe's, and with its expiry date written down in `context/status.md`. Plant photos aren't private, and the local AI on the Legion only runs on demand, so it can't serve the app all day. Keep the AI behind one small interface so a local model could be added later.
 
-Decide this in Phase 0.
+Alex creates the key and puts it in the two places listed under Rules himself.
 
 ## Rules
 
@@ -110,9 +110,11 @@ Decide this in Phase 0.
 
 ## Open questions for Phase 0
 
+The app's owner answers these herself in the Claude Project. They don't need Alex.
+
 1. Which plants are there now, roughly how many indoors and in the garden?
 2. Which rooms have plants, which floor is each on, and which direction does each window face?
 3. Which garden beds are there, how many hours of direct sun does each get, and what is the soil like?
 4. Any plants already struggling that should be the first test?
-5. Does the AI choice above suit her (Claude API, own key)?
+5. Settled on 2026-12-24: the AI for photos is the Claude API, with a key just for Plants.
 6. Should Alex's plants and hers be one shared list, or does each person have their own?
