@@ -4,9 +4,9 @@ Claude Code updates this file at the end of every session, then pushes it. The P
 and the weekly architecture check read it from GitHub. The repo is public: no names, addresses,
 keys or other personal details here.
 
-**Updated:** 2026-12-24 (0.4.0 released, waiting for Update)
+**Updated:** 2026-12-24 (light suggestions built, not released)
 **Released version:** 0.4.0
-**Phase:** 2, health from photos
+**Phase:** 3, light and placement
 
 ## Done
 
@@ -42,19 +42,31 @@ keys or other personal details here.
 - Update from 0.3.0 tested: lists made by the real 0.3.0 (a made-up one with 18 plants, photos, care
   advice, dates and history, and the Legion's old copy) opened in the new version with every row and
   photo unchanged.
+- 0.4.0 installed: Home Assistant runs it with the household's real list.
+- Light suggestions for indoor plants built (indoor part of Phase 3), not released. The app estimates
+  the light from the window's direction, the distance to it and the season, looks at signs in the last
+  health check, and suggests a better spot on the plant's page, to accept (opens Move) or dismiss.
+  Worked out in the app, without a Claude call. Plants that are a risk for dogs are never suggested for
+  the ground floor. The code is in the Legion folder, not committed, waiting for the owner to try it.
+- Update from 0.4.0 tested: lists made by the real 0.4.0 (a made-up one with 18 plants, photos, health
+  checks, care advice, dates and history, and the Legion's old copy) opened in the new version with
+  every row and photo unchanged. A copy saved by 0.4.0 loads too.
 
 ## Next
 
-1. After the update in Home Assistant: check that all plants and photos are there.
-2. Recognise the unknown plants from photos in Home Assistant.
-3. Garden beds, their sun and soil: still to be answered. Needed for light and placement (Phase 3).
-4. Photos are now kept instead of replaced, so backups grow. A saved copy of the list can be loaded
+1. The app's owner tries the light suggestions on the Legion; change what they ask for.
+2. Release it as 0.5.0 when someone says "release it" (version and changelog still to do). It adds a
+   table to the database, so going back to 0.4.0 needs a Home Assistant backup from before.
+3. After that update, in Home Assistant under Rooms: fill in every room's window (a room can also have
+   none, or be open to a room with one), and move plants that stand in another room than the list says.
+4. Recognise the unknown plants from photos in Home Assistant. Without a type there's no light advice.
+5. Garden beds, their sun and soil: still to be answered. Needed for the garden part of Phase 3, which
+   also has the frost warnings.
+6. Photos are now kept instead of replaced, so backups grow. A saved copy of the list can be loaded
    up to 200 MB; look at that limit when the list gets near it.
 
 ## Waiting on Alex
 
-- Update Plants to 0.4.0 in Home Assistant. Save a Home Assistant backup first: 0.4.0 adds two
-  tables to the database, so going back to 0.3.0 needs that backup.
 - Before 2027-06-30: replace the Claude API key for Plants, which expires that day (created
   2026-12-24), in both places.
 
@@ -70,6 +82,7 @@ keys or other personal details here.
 | 2026-12-24 | A simple care schedule moves from Phase 4 to Phase 1, without phone reminders | The next job is the most useful thing to see first |
 | 2026-12-24 | The list moves into Home Assistant as a saved copy, not through GitHub | The repo is public |
 | 2026-12-24 | Photos are kept and lined up by date instead of replaced | Changes show over weeks, and a health check can compare |
+| 2026-12-24 | Light suggestions are worked out in the app, without a Claude call | Free, instant, and the app already stores what it needs |
 | 2026-12-24 | A health check never changes watering, feeding or repotting | Dates and numbers set by hand stay in charge |
 
 ## Architecture impact
