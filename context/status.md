@@ -4,7 +4,7 @@ Claude Code updates this file at the end of every session, then pushes it. The P
 and the weekly architecture check read it from GitHub. The repo is public: no names, addresses,
 keys or other personal details here.
 
-**Updated:** 2026-12-24 (Claude API key expiry date added)
+**Updated:** 2026-12-24 (Claude API key saved on the Legion)
 **Released version:** 0.1.1
 **Phase:** 0, set up
 
@@ -17,6 +17,8 @@ keys or other personal details here.
 - AI for photos decided: the Claude API with a key just for Plants.
 - Alex confirmed that Plants shows in the Home Assistant sidebar.
 - 0.1.1 released: a hidden Claude API key field in the app's options. Nothing uses the key yet.
+- 0.1.1 installed and running in Home Assistant.
+- Claude API key for Plants saved in `dev/.env` on the Legion. Not tried against the Claude API yet.
 
 ## Next
 
@@ -27,9 +29,8 @@ keys or other personal details here.
 
 ## Waiting on Alex
 
-- Update Plants to 0.1.1 in Home Assistant.
-- Put the Claude API key in the app's options in Home Assistant and in `dev/.env` on the Legion,
-  and confirm both.
+- Confirm that the Claude API key is also saved in the app's options in Home Assistant. Needed
+  before the first photo feature is released.
 - Before 2027-06-30: replace the Claude API key for Plants, which expires that day (created
   2026-12-24), in both places.
 
