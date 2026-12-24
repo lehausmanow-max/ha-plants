@@ -42,6 +42,14 @@ def clean(data: bytes) -> Image.Image:
     return out
 
 
+def for_check(data: bytes) -> bytes:
+    """The cleaned photo as a JPEG, to send to the AI. Not saved anywhere."""
+    img = clean(data)
+    out = io.BytesIO()
+    img.save(out, "JPEG", quality=85, icc_profile=img.info.get("icc_profile"))
+    return out.getvalue()
+
+
 def store(plant_id: str, data: bytes) -> str:
     """Save a photo and its thumbnail; returns the file name."""
     img = clean(data)

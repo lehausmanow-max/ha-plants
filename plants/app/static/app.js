@@ -7,6 +7,10 @@ const WINDOWS = {
   s: "south", sw: "south-west", w: "west", nw: "north-west",
 };
 const JOBS = { water: "Water", feed: "Feed", repot: "Repot" };
+const ADVICE = {
+  light: "Light", water: "Water", humidity: "Humidity", temperature: "Temperature",
+  soil: "Soil", feeding: "Feeding", repotting: "Repotting", pruning: "Pruning",
+};
 const URGENCY = { late: "Late", soon: "Due soon" };
 
 const view = document.getElementById("view");
@@ -211,8 +215,10 @@ function showPlant(id) {
         plant.notes ? h("p", { class: "notes" }, plant.notes) : null,
         petLine(plant.safety),
         h("div", { class: "row" },
+          h("button", { class: `btn${plant.species ? "" : " primary"}`, type: "button", onclick: () => editPlant(plant, true) }, "Recognise from a photo"),
           h("button", { class: "btn", type: "button", onclick: () => movePlant(plant) }, "Move"),
-          h("button", { class: "btn", type: "button", onclick: () => editPlant(plant) }, "Edit")))),
+          h("button", { class: "btn", type: "button", onclick: () => editPlant(plant) }, "Edit")),
+        advicePanel(plant.profile))),
   );
 }
 
@@ -220,7 +226,8 @@ function carePanel(plant) {
   return h("section", { class: "care" }, h("h2", {}, "Care"),
     h("ul", {}, plant.care.jobs.map((job) => {
       const off = job.level === "off";
-      const often = job.every_days ? `Every ${daysText(job.every_days)}` : `About every ${daysText(job.estimate)} (estimate)`;
+      const often = job.every_days ? `Every ${daysText(job.every_days)}`
+        : `About every ${daysText(job.estimate)} (${job.advised ? "care advice" : "estimate"})`;
       return h("li", {},
         h("div", {},
           h("span", { class: `next ${job.level}` }, off ? `${JOBS[job.job]}: not needed` : job.text),
@@ -232,13 +239,21 @@ function carePanel(plant) {
     h("p", { class: "small" }, "Feel the soil before you water. If it's still damp, wait a few days."));
 }
 
+function advicePanel(profile) {
+  if (!profile) return null;
+  return h("section", { class: "advice" }, h("h2", {}, "What it likes"),
+    h("dl", {}, Object.entries(ADVICE).filter(([k]) => profile[k])
+      .map(([k, label]) => h("div", {}, h("dt", {}, label), h("dd", {}, profile[k])))));
+}
+
 const daysText = (n) => (n % 365 ? count(n, "day") : count(n / 365, "year"));
 const dayText = (iso) => new Date(`${iso}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 function careForm(plant, job) {
   const often = job.every_days || (job.level === "off" ? null : job.estimate);
-  const mode = radios("mode", "How often?", [["estimate", `Use the estimate (${daysText(job.estimate)})`], ["own", "My own number"], ["never", "Not needed"]],
-    job.level === "off" ? "never" : job.every_days ? "own" : "estimate");
+  const usual = `Use the ${job.advised ? "care advice" : "estimate"} (${job.estimate ? daysText(job.estimate) : "not needed"})`;
+  const mode = radios("mode", "How often?", [["estimate", usual], ["own", "My own number"], ["never", "Not needed"]],
+    job.level === "off" && job.estimate ? "never" : job.every_days ? "own" : "estimate");
   const days = h("input", { type: "number", name: "days", min: 1, max: 3650, inputmode: "numeric", value: often });
   const daysField = field("Every how many days?", days);
   const last = h("input", { type: "date", name: "last", value: job.last_done });
@@ -413,7 +428,6 @@ const RISK = [["none", "Safe"], ["mild", "Mild risk"], ["serious", "High risk"],
 
 function readPlant(form) {
   const data = Object.fromEntries(new FormData(form));
-  delete data.photo;
   if ("species" in data) data.species_sure = !form.elements.guess.checked;
   delete data.guess;
   return data;
@@ -438,7 +452,8 @@ function liveCheck(form, box, base) {
 
 function plantDetails(plant) {
   const species = h("input", { type: "text", name: "species", maxlength: 120, value: plant?.species, autocomplete: "off" });
-  const changed = h("p", { class: "hint", hidden: true }, "You changed the plant type, so check that the two pet answers below still fit.");
+  const changed = h("p", { class: "hint", hidden: true }, "You changed the plant type, so check that the two pet answers below still fit.",
+    plant?.profile ? " The saved care advice was for the old type and will be removed." : null);
   if (plant?.species) {
     species.addEventListener("input", () => { changed.hidden = species.value.trim() === plant.species; });
   }
@@ -447,49 +462,225 @@ function plantDetails(plant) {
     species: h("div", {}, field("Plant type", species, "Leave it empty if you don't know."),
       h("label", { class: "tick" }, h("input", { type: "checkbox", name: "guess", checked: plant ? !plant.species_sure : false }), "This is a guess, still to check"),
       changed),
+    speciesInput: species,
     cats: radios("risk_cats", "Risk for cats", RISK, plant?.risk_cats || "unknown"),
     dogs: radios("risk_dogs", "Risk for dogs", RISK, plant?.risk_dogs || "unknown"),
     notes: field("Notes", h("textarea", { name: "notes", maxlength: 1000 }, plant?.notes || "")),
   };
 }
 
+// --- Recognising a plant from photos ----------------------------------------
+// Fills in the form with what the AI suggests. Nothing is saved until the person saves the form.
+
+const SURE = { high: "Quite sure", medium: "Fairly sure, but check it", low: "Not sure" };
+const MAX_PHOTOS = 4;
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// A phone may drop a long request, so the check runs on the server and the page asks for the answer.
+async function checkPhotos(files, query) {
+  const params = new URLSearchParams({ ...query, sizes: files.map((f) => f.size).join(",") });
+  const { check } = await api(`checks?${params}`, new Blob(files));
+  for (let missed = 0; ;) {
+    await wait(1500);
+    let got;
+    try {
+      got = await api(`checks/${check}`);
+      missed = 0;
+    } catch (e) {
+      if (++missed > 20) throw e;
+      continue;
+    }
+    if (got.status === "failed") throw new Error(got.error);
+    if (got.status === "done") return got.suggestion;
+  }
+}
+
+// Photos are added one by one or several at once, because not every phone lets you pick several.
+function photoPicker(onchange) {
+  const files = [];
+  const list = h("ul", { class: "shots" });
+  const input = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
+  const add = h("button", { class: "btn", type: "button", onclick: () => input.click() });
+  const draw = () => {
+    list.replaceChildren(...files.map((file, i) => {
+      const url = URL.createObjectURL(file);
+      return h("li", {},
+        h("img", { src: url, alt: `Photo ${i + 1}`, onload: () => URL.revokeObjectURL(url) }),
+        h("button", { class: "btn quiet", type: "button", "aria-label": `Remove photo ${i + 1}`, onclick: () => { files.splice(i, 1); draw(); onchange(); } }, "Remove"));
+    }));
+    add.textContent = files.length ? "Add another photo" : "Add a photo";
+    add.hidden = files.length >= MAX_PHOTOS;
+  };
+  input.addEventListener("change", () => {
+    files.push(...[...input.files].slice(0, MAX_PHOTOS - files.length));
+    input.value = "";
+    draw();
+    onchange();
+  });
+  draw();
+  return { el: h("div", { class: "field" }, list, h("div", {}, input, add)), files };
+}
+
+// The eight lines of care advice, open for corrections. They only count for the plant type they were made for.
+function adviceFields(profile, species) {
+  const inputs = Object.fromEntries(Object.entries(ADVICE).map(([k]) => [k, h("textarea", { maxlength: 400, rows: 2 })]));
+  const days = h("p", { class: "hint" });
+  const el = h("details", { class: "advice-edit" }, h("summary", {}, "Care advice"), days,
+    Object.entries(ADVICE).map(([k, label]) => field(label, inputs[k])));
+  let madeFor = null;
+  let numbers = {};
+  const set = (advice, name) => {
+    madeFor = advice ? name.trim() : null;
+    el.hidden = !advice;
+    if (!advice) return;
+    for (const k of Object.keys(ADVICE)) inputs[k].value = advice[k];
+    numbers = { water_days: advice.water_days, feed_days: advice.feed_days, repot_days: advice.repot_days };
+    const each = (label, n) => (n ? `${label} about every ${daysText(n)}` : `${label}: not needed`);
+    days.textContent = `${each("Water", numbers.water_days)}. ${each("Feed", numbers.feed_days)}. ${each("Repot", numbers.repot_days)}. Anything you set yourself stays as it is.`;
+  };
+  set(profile, species || "");
+  return {
+    el, set,
+    fits: (name) => madeFor !== null && name.trim().toLowerCase() === madeFor.toLowerCase(),
+    get: () => ({ ...numbers, ...Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value])) }),
+  };
+}
+
+// The box at the top of the plant form. getForm() is the form it fills in.
+function recogniser({ plant, details, advice, getForm, placeId }) {
+  const answer = h("div", { class: "answer", "aria-live": "polite" });
+  const lookup = h("div", { hidden: true });
+  const useCurrent = plant?.photo ? h("input", { type: "checkbox", checked: true }) : null;
+  const ask = h("button", { class: "btn primary", type: "button", onclick: () => run("") }, "Suggest what it is");
+  const have = () => picker.files.length > 0 || Boolean(useCurrent?.checked);
+  const sync = () => { ask.disabled = busy || !have(); };
+  let busy = false;
+  const picker = photoPicker(sync);
+  useCurrent?.addEventListener("change", sync);
+  sync();
+
+  function fill(s, known) {
+    const form = getForm();
+    details.speciesInput.value = s.species;
+    if (!known) form.elements.guess.checked = s.confidence !== "high";
+    if (!form.elements.name.value.trim()) form.elements.name.value = s.name;
+    for (const key of ["risk_cats", "risk_dogs"]) form.elements[key].value = s[key];
+    advice.set(s.profile, s.species);
+    form.dispatchEvent(new Event("change"));
+  }
+
+  function show(s, known) {
+    if (!s.species) {
+      answer.replaceChildren(h("p", {}, h("b", {}, "I can't tell what this is. "), s.reason), h("p", {}, s.better_photo));
+      return;
+    }
+    answer.replaceChildren(...[
+      h("p", { class: "found" }, h("b", {}, s.species), known ? null : h("span", { class: "small" }, SURE[s.confidence])),
+      h("p", {}, s.reason),
+      s.lookalike && !known ? h("p", {}, h("b", {}, `Looks a lot like ${s.lookalike.name}. `), s.lookalike.difference) : null,
+      s.better_photo && !known ? h("p", {}, h("b", {}, "To be surer: "), s.better_photo) : null,
+      h("p", { class: "small" }, "I filled in the plant type, the pet answers and the care advice below. Check them and change what's wrong. Nothing is saved until you save.")].filter(Boolean));
+  }
+
+  async function run(known) {
+    if (busy) return;
+    busy = true;
+    sync();
+    lookup.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    answer.replaceChildren(h("p", { class: "mute" }, known ? "Looking up the care… This can take a minute." : "Looking at the photos… This can take a minute."));
+    try {
+      const query = { known, place: placeId() || "" };
+      if (useCurrent?.checked) query.plant = plant.id;
+      const s = await checkPhotos(picker.files, query);
+      if (!answer.isConnected) return;
+      if (s.species) fill(s, known);
+      show(s, known);
+    } catch (e) {
+      answer.replaceChildren(h("p", { class: "error", role: "alert" }, e.message));
+    } finally {
+      busy = false;
+      sync();
+      typed();
+    }
+  }
+
+  // Another plant type than the advice is for: offer to look up the care for that one.
+  function typed() {
+    const name = details.speciesInput.value.trim();
+    const wanted = name && !advice.fits(name);
+    advice.el.hidden = !advice.fits(name);
+    lookup.hidden = !wanted;
+    if (wanted) {
+      lookup.replaceChildren(h("p", { class: "hint" }, "There's no care advice for this plant type yet. Looking it up costs a few cents."),
+        h("button", { class: "btn", type: "button", onclick: () => run(name) }, "Look up its care"));
+    }
+  }
+  details.speciesInput.addEventListener("input", typed);
+  typed();
+
+  const hint = plant
+    ? (plant.photo ? "Photos you add here are only used for this check." : "The first photo is also saved as the plant's photo.")
+    : "The first one becomes the plant's photo.";
+  const el = h("section", { class: "recognise" },
+    h("h3", {}, plant ? "Recognise it from photos" : "Photos"),
+    h("p", { class: "hint" }, `Best: the whole plant, and one leaf close up, in daylight. ${hint}`),
+    useCurrent ? h("label", { class: "tick" }, useCurrent, "Use the photo it has now") : null,
+    picker.el, h("div", {}, ask), h("p", { class: "hint" }, "Each check costs a few cents."), answer);
+  return { el, lookup, files: picker.files };
+}
+
 const spotField = (value) =>
   field("Spot", h("input", { type: "text", name: "spot", maxlength: 120, value, autocomplete: "off" }), "Such as window sill, or shelf by the door.");
 
+// What to send for the plant, with the care advice only if it fits the plant type in the form.
+function plantData(form, advice) {
+  const data = readPlant(form);
+  if (advice.fits(data.species)) data.profile = advice.get();
+  return data;
+}
+
+// The plant is saved by now, so a photo problem mustn't look as if nothing was saved.
+async function firstPhoto(id, files) {
+  if (!files.length) return "";
+  try { await change(`plants/${id}/photo`, files[0]); } catch (e) { return ` The photo wasn't saved: ${e.message}`; }
+  return "";
+}
+
 function addPlant() {
   const f = plantDetails();
-  const photo = h("input", { type: "file", name: "photo", accept: "image/*" });
+  const advice = adviceFields(null);
   const box = h("div", { "aria-live": "polite" });
+  const photo = recogniser({ details: f, advice, getForm: () => form, placeId: () => form.elements.place_id.value });
   const { form } = openForm({
     title: "Add a plant",
     save: "Add plant",
-    body: [f.name, field("Photo", photo), field("Room or bed", placeSelect()), f.species, f.cats, f.dogs, box, f.notes],
+    body: [photo.el, f.name, field("Room or bed", placeSelect()), f.species, photo.lookup, f.cats, f.dogs, box, advice.el, f.notes],
     async submit() {
-      const data = readPlant(form);
+      const data = plantData(form, advice);
       if (!data.place_id) throw new Error("Choose the room or bed it's in.");
       const { id } = await change("plants", data);
-      let message = `${data.name.trim()} added.`;
-      if (photo.files.length) {
-        // The plant is saved by now, so a photo problem mustn't lead to adding it twice.
-        try { await change(`plants/${id}/photo`, photo.files[0]); } catch (e) { message += ` The photo wasn't saved: ${e.message}`; }
-      }
+      const message = `${data.name.trim()} added.${await firstPhoto(id, photo.files)}`;
       return () => { location.hash = `#plant/${id}`; toast(message); };
     },
   });
   liveCheck(form, box, {});
 }
 
-function editPlant(plant) {
+// recognise: open the form with the photo check on top.
+function editPlant(plant, recognise = false) {
   const f = plantDetails(plant);
+  const advice = adviceFields(plant.profile, plant.species);
   const box = h("div", { "aria-live": "polite" });
+  const photo = recogniser({ plant, details: f, advice, getForm: () => form, placeId: () => plant.place_id });
   const { form, dialog } = openForm({
-    title: `Edit ${plant.name}`,
+    title: recognise ? plant.name : `Edit ${plant.name}`,
     save: "Save",
-    body: [f.name, f.species, f.cats, f.dogs, box, f.notes],
-    extra: h("button", { class: "btn danger", type: "button", onclick: () => { dialog.close(); removePlant(plant); } }, "Remove plant"),
+    body: [recognise ? photo.el : null, f.name, f.species, recognise ? photo.lookup : null, f.cats, f.dogs, box, advice.el, f.notes],
+    extra: recognise ? null : h("button", { class: "btn danger", type: "button", onclick: () => { dialog.close(); removePlant(plant); } }, "Remove plant"),
     async submit() {
-      await change(`plants/${plant.id}`, readPlant(form));
-      return () => toast("Saved.");
+      await change(`plants/${plant.id}`, plantData(form, advice));
+      const problem = plant.photo ? "" : await firstPhoto(plant.id, photo.files);
+      return () => toast(`Saved.${problem}`);
     },
   });
   liveCheck(form, box, { place_id: plant.place_id });

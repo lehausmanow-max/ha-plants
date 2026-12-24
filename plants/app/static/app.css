@@ -107,6 +107,11 @@ a { color: var(--leaf); }
 .care li .row { flex: none; flex-wrap: nowrap; gap: 4px; }
 .care .btn.quiet { padding-inline: 8px; }
 .notes { white-space: pre-line; }
+.advice h2 { margin-bottom: 4px; }
+.advice dl { margin: 0; }
+.advice dl > div { display: grid; grid-template-columns: 110px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.advice dt { font-weight: 600; }
+.advice dd { margin: 0; }
 @media (min-width: 760px) {
   .plant { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 32px; }
   .plant .pic.none { height: 300px; }
@@ -139,6 +144,18 @@ legend { padding: 0; margin-bottom: 6px; }
 .pick label:has(:checked) { border-color: var(--leaf); background: var(--leaf-soft); font-weight: 600; }
 input[type="radio"], input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var(--leaf); }
 .error { padding: 10px 14px; border-radius: 10px; background: var(--danger-soft); color: var(--danger); font-weight: 600; }
+/* Recognising a plant from photos */
+.recognise { display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); }
+.shots { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.shots li { display: grid; justify-items: center; }
+.shots img { width: 88px; height: 88px; border-radius: 10px; object-fit: cover; }
+.answer { display: grid; gap: 8px; }
+.answer:empty { display: none; }
+.found { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.found b { font-size: 18px; }
+.advice-edit summary { min-height: 44px; padding: 10px 0; font-weight: 600; cursor: pointer; }
+.advice-edit[open] { display: grid; gap: 14px; }
+.advice-edit textarea { min-height: 62px; }
 .actions { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 0 -20px; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--card); }
 .actions .danger { margin-right: auto; padding-inline: 8px; }
 

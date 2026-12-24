@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from . import care, config, safety
 
 DB_FILE = config.DATA_DIR / "plants.db"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 KINDS = ("room", "bed")
 FLOORS = (0, 1, 2)
 # "none" is a room without a window; no value means not known yet.
@@ -54,6 +54,27 @@ CREATE TABLE care (
     PRIMARY KEY (plant_id, job)
 );
 """
+# Added in version 2: the care advice someone confirmed for a plant. Days: 0 means not needed.
+PROFILES = """
+CREATE TABLE profiles (
+    plant_id TEXT PRIMARY KEY REFERENCES plants(id),
+    light TEXT NOT NULL,
+    water TEXT NOT NULL,
+    humidity TEXT NOT NULL,
+    temperature TEXT NOT NULL,
+    soil TEXT NOT NULL,
+    feeding TEXT NOT NULL,
+    repotting TEXT NOT NULL,
+    pruning TEXT NOT NULL,
+    water_days INTEGER NOT NULL,
+    feed_days INTEGER NOT NULL,
+    repot_days INTEGER NOT NULL
+);
+"""
+ADVICE = ("light", "water", "humidity", "temperature", "soil", "feeding", "repotting", "pruning")
+ADVICE_DAYS = tuple(f"{job}_days" for job in care.JOBS)
+ADVICE_LENGTH = 400
+MAX_DAYS = 3650
 
 PLACE_COLUMNS = ("id", "kind", "name", "floor", "window", "created_at", "removed_at")
 PLANT_COLUMNS = (
@@ -90,7 +111,9 @@ def init() -> None:
         if version > SCHEMA_VERSION:
             raise RuntimeError("This database was made by a newer version of Plants.")
         if version == 0:
-            db.executescript(f"BEGIN; {SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;")
+            db.executescript(f"BEGIN; {SCHEMA} {PROFILES} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;")
+        elif version == 1:  # made by 0.2.0: only adds an empty table, everything else stays as it is
+            db.executescript(f"BEGIN; {PROFILES} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;")
 
 
 def now() -> str:
@@ -161,13 +184,24 @@ def clean_plant(data: dict) -> dict:
     return row
 
 
+def clean_profile(data) -> dict:
+    if not isinstance(data, dict):
+        raise Problem("The care advice didn't come through. Try again.")
+    row = {k: _text(data.get(k), f"The advice on {k}", ADVICE_LENGTH) for k in ADVICE}
+    for k in ADVICE_DAYS:
+        if type(data.get(k)) is not int or not 0 <= data[k] <= MAX_DAYS:
+            raise Problem(f"Fill in a whole number of days, up to {MAX_DAYS}.")
+        row[k] = data[k]
+    return row
+
+
 def clean_care(data: dict) -> dict:
     """How often and last done; only the parts that were sent."""
     row = {}
     if "every_days" in data:
         days = data["every_days"]
-        if days is not None and (type(days) is not int or not 0 <= days <= 3650):
-            raise Problem("Fill in a whole number of days, up to 3650.")
+        if days is not None and (type(days) is not int or not 0 <= days <= MAX_DAYS):
+            raise Problem(f"Fill in a whole number of days, up to {MAX_DAYS}.")
         row["every_days"] = days
     if "last_done" in data:
         day = data["last_done"]
@@ -195,11 +229,12 @@ def _place_out(row) -> dict:
     return out
 
 
-def _plant_out(row, place, saved_care: dict) -> dict:
+def _plant_out(row, place, saved_care: dict, profile: dict | None) -> dict:
     out = {k: row[k] for k in PLANT_COLUMNS if k not in ("created_at", "removed_at", "moisture_entity")}
     out["species_sure"] = bool(row["species_sure"])
     out["safety"] = safety.assess(place["kind"], place["floor"], row["risk_cats"], row["risk_dogs"])
-    out["care"] = care.schedule(dict(row), saved_care, place["kind"] == "bed", date.today())
+    out["care"] = care.schedule(dict(row), saved_care, place["kind"] == "bed", date.today(), profile)
+    out["profile"] = profile
     return out
 
 
@@ -212,10 +247,13 @@ def everything() -> dict:
         saved = {}
         for r in db.execute("SELECT * FROM care"):
             saved.setdefault(r["plant_id"], {})[r["job"]] = dict(r)
+        profiles = {
+            r["plant_id"]: {k: r[k] for k in (*ADVICE, *ADVICE_DAYS)} for r in db.execute("SELECT * FROM profiles")
+        }
     by_id = {p["id"]: p for p in places}
     return {
         "places": [_place_out(p) for p in places],
-        "plants": [_plant_out(p, by_id[p["place_id"]], saved.get(p["id"], {})) for p in plants],
+        "plants": [_plant_out(p, by_id[p["place_id"]], saved.get(p["id"], {}), profiles.get(p["id"])) for p in plants],
     }
 
 
@@ -252,6 +290,16 @@ def _update(db, table: str, row_id: str, row: dict) -> None:
     db.execute(f"UPDATE {table} SET {', '.join(f'{k} = ?' for k in row)} WHERE id = ?", [*row.values(), row_id])
 
 
+def _set_profile(db, plant_id: str, profile: dict | None) -> None:
+    db.execute("DELETE FROM profiles WHERE plant_id = ?", (plant_id,))
+    if profile:
+        _insert(db, "profiles", {"plant_id": plant_id, **profile})
+
+
+def _profile_in(data: dict) -> dict | None:
+    return clean_profile(data["profile"]) if data.get("profile") is not None else None
+
+
 def add_place(data: dict) -> str:
     row = clean_place(data)
     with connect() as db:
@@ -278,7 +326,7 @@ def remove_place(place_id: str) -> None:
 
 
 def add_plant(data: dict) -> str:
-    row = clean_plant(data)
+    row, profile = clean_plant(data), _profile_in(data)
     with connect() as db:
         place = _live_place(db, row["place_id"])
         wanted, where = slug(row["name"]) or "plant", slug(place["name"]) or place["kind"]
@@ -286,17 +334,25 @@ def add_plant(data: dict) -> str:
             wanted = f"{wanted}_{where}"
         new_id = _new_id(db, "plants", wanted)
         _insert(db, "plants", {"id": new_id, **row, "created_at": now()})
+        _set_profile(db, new_id, profile)
     return new_id
 
 
 def edit_plant(plant_id: str, data: dict) -> None:
-    """Change some or all details. A move is an edit of place_id and spot."""
+    """Change some or all details. A move is an edit of place_id and spot.
+
+    Care advice belongs to a plant type, so a new type without new advice removes the old advice.
+    What someone set or did (the care table) is never touched here.
+    """
+    profile = _profile_in(data)
     with connect() as db:
         old = dict(_live(db, "plants", plant_id))
         old["species_sure"] = bool(old["species_sure"])
         row = clean_plant({**old, **data})
         _live_place(db, row["place_id"])
         _update(db, "plants", plant_id, row)
+        if profile or row["species"].casefold() != old["species"].casefold():
+            _set_profile(db, plant_id, profile)
 
 
 def remove_plant(plant_id: str) -> None:
@@ -317,6 +373,18 @@ def restore_plant(plant_id: str) -> None:
 def require_plant(plant_id: str) -> None:
     with connect() as db:
         _live(db, "plants", plant_id)
+
+
+def photo_of(plant_id: str) -> str | None:
+    with connect() as db:
+        return _live(db, "plants", plant_id)["photo"]
+
+
+def place_for_check(place_id: str) -> dict | None:
+    """Indoors or outside and the window's direction: all a photo check needs to know about a place."""
+    with connect() as db:
+        row = db.execute("SELECT kind, window FROM places WHERE id = ?", (place_id,)).fetchone()
+    return dict(row) if row else None
 
 
 def set_care(plant_id: str, job: str, data: dict) -> None:

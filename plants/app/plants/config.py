@@ -34,3 +34,8 @@ def load_options() -> dict:
 
 
 OPTIONS = load_options()
+
+# The key comes from the app's options in Home Assistant, or from dev/.env on the Legion.
+# Never log it, and never send it to the page.
+CLAUDE_API_KEY = str(OPTIONS.get("claude_api_key") or os.environ.get("PLANTS_CLAUDE_API_KEY") or "").strip()
+CLAUDE_MODEL = str(OPTIONS.get("claude_model") or "").strip() or "claude-opus-5-6"

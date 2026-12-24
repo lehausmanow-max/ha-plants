@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.0
+
+- **Save a Home Assistant backup before this update.** Your plants, photos and
+  care dates stay as they are, but going back to 0.2.0 afterwards only works
+  with a backup.
+- **Recognise a plant from photos:** the app suggests what it is and how sure it
+  is, names a lookalike when that matters, and asks for a better photo when it
+  can't tell. It also suggests the risk for cats and for dogs, and what the
+  plant needs. You check it and change what's wrong; nothing is saved before
+  that.
+- **Care follows the plant:** after you save, watering, feeding and repotting
+  follow that plant's needs. Numbers and dates you set yourself stay.
+- **What it likes:** light, water, humidity, temperature, soil, feeding,
+  repotting and pruning, on the plant's own page.
+- Photo checks need the **Claude API key** in the app's options. Each check
+  costs a few cents and only runs when you ask for it. Location details are
+  removed from photos before they're sent.
+
 ## 0.2.0
 
 - **Your plant list:** add, edit, move and remove plants, each with a photo,

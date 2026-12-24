@@ -4,4 +4,7 @@ configuration:
     description: How much the app writes to its log. Leave on info unless you're chasing a problem.
   claude_api_key:
     name: Claude API key
-    description: A Claude API key made just for Plants. The photo features in later versions will use it. Nothing uses it yet.
+    description: A Claude API key made just for Plants. The photo check uses it, and only when someone asks for one. Everything else works without it.
+  claude_model:
+    name: Claude model
+    description: Leave this empty to use the usual model. Only for trying another Claude model.

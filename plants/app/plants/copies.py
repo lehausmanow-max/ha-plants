@@ -25,6 +25,7 @@ def save() -> bytes:
             "places": [dict(r) for r in db.execute("SELECT * FROM places ORDER BY rowid")],
             "plants": [dict(r) for r in db.execute("SELECT * FROM plants ORDER BY rowid")],
             "care": [dict(r) for r in db.execute("SELECT * FROM care ORDER BY rowid")],
+            "profiles": [dict(r) for r in db.execute("SELECT * FROM profiles ORDER BY rowid")],
         }
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
@@ -63,6 +64,10 @@ def load(blob: bytes) -> None:
                 jobs = [
                     {"plant_id": c["plant_id"], "job": c["job"], **register.clean_care(c)} for c in data["care"]
                 ]
+                # Copies saved by 0.2.0 have no care advice yet.
+                profiles = [
+                    {"plant_id": p["plant_id"], **register.clean_profile(p)} for p in data.get("profiles", [])
+                ]
                 plants = []
                 for p in data["plants"]:
                     row = _row(p, register.clean_plant({**p, "species_sure": bool(p["species_sure"])}))
@@ -83,6 +88,7 @@ def load(blob: bytes) -> None:
                 raise register.Problem("There are plants on this list already.")
             old_photos = [r[0] for r in db.execute("SELECT photo FROM plants WHERE photo IS NOT NULL")]
             db.execute("DELETE FROM care")
+            db.execute("DELETE FROM profiles")
             db.execute("DELETE FROM plants")
             db.execute("DELETE FROM places")
             try:
@@ -92,6 +98,8 @@ def load(blob: bytes) -> None:
                     register._insert(db, "plants", row)
                 for row in jobs:
                     register._insert(db, "care", row)
+                for row in profiles:
+                    register._insert(db, "profiles", row)
             except Exception as exc:
                 raise register.Problem(NOT_A_COPY) from exc
     except BaseException:

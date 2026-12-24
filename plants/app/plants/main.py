@@ -13,7 +13,7 @@ from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import config, copies, photos, register
+from . import checks, config, copies, photos, register
 
 log = logging.getLogger("plants")
 
@@ -126,6 +126,29 @@ async def api_plant_photo(request: Request):
     return answer()
 
 
+async def api_check_start(request: Request):
+    """Start a photo check. The body is the photos one after the other; ?sizes= says where to cut."""
+    query = request.query_params
+    try:
+        sizes = [int(n) for n in query.get("sizes", "").split(",") if n]
+    except ValueError:
+        sizes = [-1]
+    body = await read_body(request, MAX_PHOTO * 2)
+    if any(n <= 0 for n in sizes) or sum(sizes) != len(body):
+        raise HTTPException(400, "The photos didn't come through completely. Try again.")
+    blobs = [body[sum(sizes[:i]) : sum(sizes[: i + 1])] for i in range(len(sizes))]
+    if query.get("plant"):  # also look at the photo the plant has now
+        current = register.photo_of(query["plant"])
+        if current and (photos.PHOTO_DIR / current).is_file():
+            blobs.insert(0, (photos.PHOTO_DIR / current).read_bytes())
+    place = register.place_for_check(query.get("place", ""))
+    return JSONResponse({"check": await run_in_threadpool(checks.start, blobs, query.get("known", "").strip()[:120], place)})
+
+
+async def api_check_get(request: Request):
+    return JSONResponse(checks.get(request.path_params["id"]))
+
+
 async def api_copy_save(request: Request):
     data = await run_in_threadpool(copies.save)
     name = f"plants-copy-{date.today().isoformat()}.zip"
@@ -206,6 +229,8 @@ routes = [
     post("/api/plants/{id}/restore", api_plant_restore),
     post("/api/plants/{id}/photo", api_plant_photo),
     post("/api/plants/{id}/care/{job}", api_plant_care),
+    post("/api/checks", api_check_start),
+    Route("/api/checks/{id}", api_check_get),
     Route("/api/copy", api_copy_save),
     post("/api/copy", api_copy_load),
 ]

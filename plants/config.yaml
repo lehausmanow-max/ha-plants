@@ -1,5 +1,5 @@
 name: Plants
-version: "0.2.0"
+version: "0.3.0"
 slug: plants
 description: >-
   Keep the household's plants healthy: a register of indoor and garden
@@ -32,3 +32,5 @@ schema:
   log_level: list(debug|info|warning|error)
   # Optional and without a default: the app starts without a key, and no key is ever in this repo.
   claude_api_key: password?
+  # Empty means the model in app/plants/config.py, so it can change without a release.
+  claude_model: str?

@@ -1,7 +1,8 @@
 """When each plant needs its next care job.
 
-How often is an estimate by plant type until someone sets their own number. A job nobody has
-recorded yet is never called late, because nobody knows when it was last done.
+How often comes from the first of these that is there: the number someone set, the plant's saved
+care advice, an estimate by plant type. A job nobody has recorded yet is never called late,
+because nobody knows when it was last done.
 """
 
 from datetime import date, timedelta
@@ -77,12 +78,13 @@ def job_state(job: str, every: int, last: date | None, added: date, bed: bool, t
     return {"due": due.isoformat(), "level": level, "text": text}
 
 
-def schedule(plant: dict, saved: dict, bed: bool, today: date) -> dict:
+def schedule(plant: dict, saved: dict, bed: bool, today: date, advice: dict | None = None) -> dict:
     """Every job of a plant, and the one to show first.
 
-    saved: {job: {"every_days": number, 0 for never, None for the estimate; "last_done": date text}}
+    saved: {job: {"every_days": number, 0 for never, None for the usual; "last_done": date text}}
+    advice: the plant's saved care advice, with water_days, feed_days and repot_days (0 for never)
     """
-    usual = estimates(plant["species"], plant["name"])
+    usual = {job: advice[f"{job}_days"] for job in JOBS} if advice else estimates(plant["species"], plant["name"])
     added = date.fromisoformat(plant["created_at"][:10])
     jobs = []
     for job in JOBS:
@@ -91,6 +93,7 @@ def schedule(plant: dict, saved: dict, bed: bool, today: date) -> dict:
         # Plants in a garden bed aren't repotted, unless someone sets it.
         every = own if own is not None else (0 if bed and job == "repot" else usual[job])
         out = {"job": job, "every_days": own, "estimate": usual[job], "last_done": last, "level": "off"}
+        out["advised"] = bool(advice)
         if every:
             out.update(job_state(job, every, date.fromisoformat(last) if last else None, added, bed, today))
         jobs.append(out)

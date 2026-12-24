@@ -13,6 +13,13 @@ Plants keeps track of the household's indoor and garden plants. Open it from
   done it. How often starts as an estimate for the type of plant; choose
   **Change** on the plant to set your own number. Feeding and repotting wait for
   spring.
+- **Recognising a plant from photos:** choose **Recognise from a photo** on a
+  plant's page, or add photos when you add a plant. The app suggests what it is
+  and how sure it is, the risk for cats and for dogs, and the care it needs. Check
+  it, change what's wrong and save. If you change the plant type, **Look up its
+  care** gets the care for that one. Care then follows the plant, but numbers and
+  dates you set yourself stay. Suggestions can be wrong, so check a plant's risk
+  for pets elsewhere too if it matters.
 - **Rooms and garden beds:** each room has its floor and the direction its
   window faces.
 - **Pet safety:** a small paw next to the name means a pet can reach a plant
@@ -20,8 +27,8 @@ Plants keeps track of the household's indoor and garden plants. Open it from
   every floor and the garden, the dog only the ground floor and the garden. No
   paw can also mean the risk isn't known yet; the plant's own page says so.
 
-Suggestions from photos, health checks, placement advice and phone reminders follow in
-later versions.
+Health checks from photos, placement advice and phone reminders follow in later
+versions.
 
 ## Moving your list from another copy of Plants
 
@@ -34,13 +41,21 @@ A copy only loads into an app without plants, so it can't overwrite a list.
 
 - **Log level:** how much the app writes to its log. Leave it on `info`
   unless you're chasing a problem.
-- **Claude API key:** a key made just for Plants, for the photo features in
-  later versions. Nothing uses it yet. If you don't see the field, turn on
-  **Show unused optional configuration options**. The key is saved with the
-  app's settings, so it's also in Home Assistant backups.
+- **Claude API key:** a key made just for Plants, for the photo checks. Without
+  it everything else still works. If you don't see the field, turn on **Show
+  unused optional configuration options**. The key is saved with the app's
+  settings, so it's also in Home Assistant backups. Restart the app after you
+  change it.
+- **Claude model:** leave it empty to use the usual model.
 
 ## Data and backups
 
 Everything the app stores lives in its own data folder and is included in
 Home Assistant backups. Photos are made smaller, and location and other hidden
 details are removed before they're saved.
+
+A photo check sends the photos you chose to Anthropic, the company behind Claude,
+together with the plant type if you typed one, whether it stands indoors or in the
+garden, and which way the window faces. Location and other hidden details are
+removed first. Nothing is sent unless someone presses the button, and each check
+costs a few cents.
