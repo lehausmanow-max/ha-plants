@@ -24,7 +24,7 @@ keys or other personal details here.
 ## Waiting on Alex
 
 - Check that Plants opens from the Home Assistant sidebar on both logins.
-- Create the Plants Project on claude.ai and add `docs/brief.md` and this file to it from GitHub.
+- Plants project set up with Legion threads
 
 ## Decisions
 
