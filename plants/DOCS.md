@@ -1,0 +1,20 @@
+# Plants
+
+Plants keeps track of the household's indoor and garden plants. Open it from
+**Plants** in the Home Assistant sidebar, on a phone or a computer.
+
+## What it does today
+
+Version 0.1.0 is an empty page that proves the app installs and updates. The
+plant register, photo health checks, placement advice and reminders follow
+in later versions; the changelog lists what each update adds.
+
+## Options
+
+- **Log level:** how much the app writes to its log. Leave it on `info`
+  unless you're chasing a problem.
+
+## Data and backups
+
+Everything the app stores lives in its own data folder and is included in
+Home Assistant backups.

@@ -1,0 +1,30 @@
+name: Plants
+version: "0.1.0"
+slug: plants
+description: >-
+  Keep the household's plants healthy: a register of indoor and garden
+  plants, health checks from photos, light and placement advice, care
+  reminders.
+url: https://github.com/lehausmanow-max/ha-plants
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+ingress: true
+# 8100, not 8099: Wardrobe uses 8099, and both run side by side on the Legion during development.
+ingress_port: 8100
+panel_icon: mdi:sprout
+panel_title: Plants
+# Visible to non-admin users too, so the whole household can use it.
+panel_admin: false
+# No Home Assistant API access yet. Turn on in the entities phase, with Alex.
+homeassistant_api: false
+backup: hot
+# Restart the app when it stops accepting connections. TCP, because the app answers HTTP only to Ingress.
+watchdog: tcp://[HOST]:[PORT:8100]
+options:
+  log_level: info
+schema:
+  log_level: list(debug|info|warning|error)

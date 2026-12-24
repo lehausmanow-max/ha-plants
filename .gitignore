@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+dev/data/
+*.db
+*.db-*
+.DS_Store
+.pytest_cache/
+.claude/settings.local.json
+# Phone photos never go into this public repo. The app's own images are PNG.
+*.jpg
+*.jpeg
+*.JPG
+*.JPEG
+*.heic
+*.HEIC
+*.webp
