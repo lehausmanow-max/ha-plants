@@ -4,9 +4,9 @@ Claude Code updates this file at the end of every session, then pushes it. The P
 and the weekly architecture check read it from GitHub. The repo is public: no names, addresses,
 keys or other personal details here.
 
-**Updated:** 2026-12-24 (Claude API key saved on the Legion)
+**Updated:** 2026-12-24 (plant list built, not released)
 **Released version:** 0.1.1
-**Phase:** 0, set up
+**Phase:** 1, plant register
 
 ## Done
 
@@ -19,13 +19,19 @@ keys or other personal details here.
 - 0.1.1 released: a hidden Claude API key field in the app's options. Nothing uses the key yet.
 - 0.1.1 installed and running in Home Assistant.
 - Claude API key for Plants saved in `dev/.env` on the Legion. Not tried against the Claude API yet.
+- Plant list built (first part of Phase 1), not released: rooms and garden beds, plants with a
+  photo and stable ID, pet safety, and saving and loading a copy of the list. The code is in the
+  Legion folder, not committed yet, waiting for the owner to try it.
+- The household's starting list is in the preview on the Legion only (`dev/data/`, not in git).
 
 ## Next
 
-1. Build the roadmap page in the Plants Project.
-2. Answer the remaining open questions in `docs/brief.md` in the Plants Project. The app's owner
-   does this herself; it doesn't need Alex.
-3. Then Phase 1, the plant register.
+1. The app's owner tries the plant list on the Legion; change what they ask for.
+2. Release it as 0.2.0 when someone says "release it" (version and changelog still to do).
+3. After Alex's Update click: in the Legion preview choose Rooms > Save a copy, then in Plants
+   in Home Assistant choose "Load a saved copy". Not tried inside Home Assistant yet.
+4. Next build: the AI suggests a plant's type and care profile from a photo.
+5. Garden beds, their sun and soil: still to be answered.
 
 ## Waiting on Alex
 
@@ -41,6 +47,8 @@ keys or other personal details here.
 | 2026-12-24 | Same pipeline as Wardrobe: public GitHub repo, CI, Alex's Update click releases | Proven, and Home Assistant already trusts the setup |
 | 2026-12-24 | Built in Claude Code on the Legion, in Alex's Windows user, pushed to Alex's GitHub | Simplest for her: everything is already signed in |
 | 2026-12-24 | AI for photos: the Claude API, with a key just for Plants | Plant photos aren't private, the local AI only runs on demand, and a separate key can be replaced without touching Wardrobe |
+| 2026-12-24 | One plant list shared by the household | One place to look after all plants |
+| 2026-12-24 | The list moves into Home Assistant as a saved copy, not through GitHub | The repo is public |
 
 ## Architecture impact
 
