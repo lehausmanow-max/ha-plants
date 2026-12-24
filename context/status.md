@@ -4,7 +4,7 @@ Claude Code updates this file at the end of every session, then pushes it. The P
 and the weekly architecture check read it from GitHub. The repo is public: no names, addresses,
 keys or other personal details here.
 
-**Updated:** 2026-12-24 (0.1.1 released)
+**Updated:** 2026-12-24 (Claude API key expiry date added)
 **Released version:** 0.1.1
 **Phase:** 0, set up
 
@@ -28,8 +28,10 @@ keys or other personal details here.
 ## Waiting on Alex
 
 - Update Plants to 0.1.1 in Home Assistant.
-- Put the Claude API key (created 2026-12-24) in the app's options in Home Assistant and in
-  `dev/.env` on the Legion, and give its expiry date (never the key) so it can be noted here.
+- Put the Claude API key in the app's options in Home Assistant and in `dev/.env` on the Legion,
+  and confirm both.
+- Before 2027-06-30: replace the Claude API key for Plants, which expires that day (created
+  2026-12-24), in both places.
 
 ## Decisions
 
@@ -46,4 +48,4 @@ Lines starting with `ARCH:` are read by the weekly architecture check. Format:
 
 - ARCH: 2026-12-24: new planned Home Assistant app "Plants" (repo ha-plants, folder C:\dev\ha-plants on the Legion, port 8100 locally); may affect Raspberry Pi load, backup size, GitHub account
 - ARCH: 2026-12-24: Home Assistant app "Plants", planned → 0.1.0 installed and running; may affect Raspberry Pi load, backup size
-- ARCH: 2026-12-24: AI for Plants photos, undecided → Claude API with its own key, separate from Wardrobe's (key created, not in use yet); may affect Claude API costs, keys to renew
+- ARCH: 2026-12-24: AI for Plants photos, undecided → Claude API with its own key, separate from Wardrobe's (key created, not in use yet, expires 2027-06-30); may affect Claude API costs, keys to renew
