@@ -4,8 +4,8 @@ Claude Code updates this file at the end of every session, then pushes it. The P
 and the weekly architecture check read it from GitHub. The repo is public: no names, addresses,
 keys or other personal details here.
 
-**Updated:** 2026-12-25 (phone reminders built, not released)
-**Released version:** 0.5.0
+**Updated:** 2026-12-25 (0.6.0 released, waiting for Update)
+**Released version:** 0.6.0
 **Phase:** 4, care and reminders (the garden part of Phase 3 is still open)
 
 ## Done
@@ -51,21 +51,20 @@ keys or other personal details here.
 - Update from 0.4.0 tested: lists made by the real 0.4.0 (a made-up one with 18 plants, photos, health
   checks, care advice, dates and history, and the Legion's old copy) opened in the new version with
   every row and photo unchanged. A copy saved by 0.4.0 loads too.
-- Phone reminders built, not released (Phase 4, planned as 0.6.0): at 19:00 for water and food, at 9:30
+- 0.6.0 released: phone reminders (Phase 4). At 19:00 for water and food, at 9:30
   for jobs that need daylight, one per room, with Done, Tomorrow and Still damp on the notification. A
   switch for a second phone while the main user is away, holiday mode with a watering list, and a
-  monthly photo reminder. Tested against a stand-in for Home Assistant, not on a real phone yet.
+  monthly photo reminder. Tested against a stand-in for Home Assistant, not on a real
+  phone yet. Alex agreed to give Plants access to Home Assistant for this.
 - Update from 0.5.0 tested: lists made by the real 0.5.0 (a made-up one with 18 plants, photos, health
   checks, care advice, dates and light answers, and the Legion's old copy) opened in the new version
   with every row and photo unchanged. A copy saved by 0.5.0 loads too.
 
 ## Next
 
-1. Phone reminders: try them in the preview on the Legion, then release as 0.6.0. The code is in the
-   folder on the Legion, not committed, because only releases change the app's code. The release has to
-   turn on `homeassistant_api` in `plants/config.yaml`, once Alex agrees, and correct the line about it
-   in `CLAUDE.md`. After the update: choose the phones under Reminders and press "Send a test".
-2. After the update in Home Assistant: check that all plants and photos are there.
+1. After the update in Home Assistant: check that all plants and photos are there.
+2. Then set up the reminders, which stay off until a phone is chosen: open Reminders in Plants, choose the
+   phone, press "Send a test" and press a button on the notification. This is the first test on a real phone.
 3. In Home Assistant under Rooms: fill in every room's window (a room can also have none, or be open to
    a room with one), and move plants that stand in another room than the list says.
 4. Recognise the unknown plants from photos in Home Assistant. Without a type there's no light advice.
@@ -76,16 +75,8 @@ keys or other personal details here.
 
 ## Waiting on Alex
 
-- OK for the phone reminders: Plants needs access to Home Assistant (`homeassistant_api: true`), to send
-  notifications, hear their buttons and see whether the main user is home. That access can do more than
-  the app uses. Nothing is sent until someone chooses a phone in Plants.
-- No test reminder can be sent from the Legion, which has no access to Home Assistant. The first real
-  test is the "Send a test" button after the update.
-- For 0.6.0, save a Home Assistant backup first: it adds tables to the database, so going back to 0.5.0
-  needs that backup.
-
-- Update Plants to 0.5.0 in Home Assistant. Save a Home Assistant backup first: 0.5.0 adds a table to
-  the database, so going back to 0.4.0 needs that backup.
+- Update Plants to 0.6.0 in Home Assistant. Save a Home Assistant backup first: 0.6.0 adds tables to the
+  database, so going back to an older version needs that backup.
 - Before 2027-06-30: replace the Claude API key for Plants, which expires that day (created
   2026-12-24), in both places.
 
@@ -118,4 +109,4 @@ Lines starting with `ARCH:` are read by the weekly architecture check. Format:
 - ARCH: 2026-12-24: Plants 0.1.1 → 0.2.0, first version that stores data (SQLite database and photos in its own data folder); may affect backup size
 - ARCH: 2026-12-24: Plants 0.2.0 → 0.3.0, first version that sends photos to the Claude API, only when someone asks for a check (about 3 cents each); may affect Claude API costs
 - ARCH: 2026-12-24: Plants 0.3.0 → 0.4.0, photos are kept instead of replaced, and health checks send photos to the Claude API when someone asks (a few cents each); may affect backup size over time, Claude API costs
-- ARCH: 2026-12-25: planned, not released: Plants without access to Home Assistant → may use the Home Assistant API (sends notifications to phones, listens for their buttons, reads one person's home or away state); may affect the household's other phone reminders (Wardrobe's morning one may arrive around the same time as the 9:30 one)
+- ARCH: 2026-12-25: Plants 0.5.0 → 0.6.0, no access to Home Assistant → may use the Home Assistant API (sends notifications to phones, listens for their buttons, reads one person's home or away state); may affect the household's other phone reminders (Wardrobe's morning one may arrive around the same time as the 9:30 one)
