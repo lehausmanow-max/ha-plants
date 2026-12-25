@@ -69,8 +69,15 @@ Each phase below is a proposal. The Project's roadmap page holds the plan as it 
 
 ### Phase 4: Care schedule and reminders
 
-- The simple schedule is in Phase 1. This phase adds treatment follow-ups and better timing, by season and by how the plant is doing.
-- Reminders on her phone through Home Assistant notifications. These must fit the household's wider reminders setup (Wardrobe's morning notification belongs to the same family).
+- The simple schedule is in Phase 1, and treatment follow-ups are in Phase 2. Still to come here: better timing by how the plant is doing.
+- Reminders through Home Assistant notifications, decided on 2026-12-25:
+  - At 19:00 when watering or feeding is due. At 9:30 for jobs that need daylight: repotting, health checks and new photos. Nothing due means no notification.
+  - One notification per room, with buttons that work without opening the app: Done, Tomorrow and Still damp. Tapping it opens the list, to tick off one plant.
+  - They go to the main user's phone. A switch in the app sends them to Alex's phone instead while the main user isn't home. The phones and the person are chosen in the app, never written in the repo.
+  - The household's other reminders, Wardrobe's included, stay as they are.
+- "Still damp" skips a watering and makes the app wait longer next time, so it learns each plant, separately for summer and winter. A number of days set by hand stays.
+- Holiday mode: no reminders while everyone is away, and a simple watering list for whoever looks after the plants.
+- A monthly reminder for new photos, to catch problems early.
 
 ### Later: Home Assistant entities, sensors and dashboards
 
