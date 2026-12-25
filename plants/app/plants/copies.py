@@ -12,7 +12,9 @@ from datetime import date
 
 from . import health, photos, register
 
-FORMAT = 3  # 1: up to 0.3.0, without earlier photos and health checks. 2: 0.4.0, without light suggestions
+# 1: up to 0.3.0, without earlier photos and health checks. 2: 0.4.0, without light suggestions.
+# 3: 0.5.0, without what was learned from damp soil. Reminder settings belong to one Home Assistant, so they stay out.
+FORMAT = 4
 MAX_UNPACKED = 200 * 1024 * 1024
 ID = re.compile(r"[a-z0-9_]{1,140}")
 NOT_A_COPY = "That file isn't a copy saved by Plants."
@@ -29,6 +31,7 @@ def save() -> bytes:
             "health": [dict(r) for r in db.execute("SELECT * FROM health ORDER BY rowid")],
             "photos": [dict(r) for r in db.execute("SELECT * FROM photos ORDER BY rowid")],
             "light": [dict(r) for r in db.execute("SELECT * FROM light ORDER BY rowid")],
+            "damp": [dict(r) for r in db.execute("SELECT * FROM damp ORDER BY rowid")],
         }
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
@@ -76,6 +79,15 @@ def _light_row(raw: dict) -> dict:
     return row
 
 
+def _damp_row(raw: dict) -> dict:
+    row = {"plant_id": raw["plant_id"], "wait_until": _day(raw["wait_until"]) if raw["wait_until"] else None}
+    for k in ("summer_days", "winter_days"):
+        if raw[k] is not None and (type(raw[k]) is not int or not 1 <= raw[k] <= 3 * register.MAX_DAYS):
+            raise ValueError("bad number of days")
+        row[k] = raw[k]
+    return row
+
+
 def load(blob: bytes) -> None:
     """Replace the rooms here with the copy. Refused when there are plants, so nothing is lost."""
     if register.everything()["plants"]:
@@ -99,6 +111,7 @@ def load(blob: bytes) -> None:
                 ]
                 checked = [_health_row(c) for c in data.get("health", [])]
                 lights = [_light_row(r) for r in data.get("light", [])]
+                damp = [_damp_row(r) for r in data.get("damp", [])]
                 pictures = data.get("photos")
                 if pictures is None:
                     pictures = [
@@ -135,6 +148,7 @@ def load(blob: bytes) -> None:
             if db.execute("SELECT 1 FROM plants WHERE removed_at IS NULL").fetchone():
                 raise register.Problem("There are plants on this list already.")
             old_photos = [r[0] for r in db.execute("SELECT file FROM photos")]
+            db.execute("DELETE FROM damp")
             db.execute("DELETE FROM light")
             db.execute("DELETE FROM photos")
             db.execute("DELETE FROM health")
@@ -155,6 +169,8 @@ def load(blob: bytes) -> None:
                     register._insert(db, "health", row)
                 for row in lights:
                     register._insert(db, "light", row)
+                for row in damp:
+                    register._insert(db, "damp", row)
                 for row in timeline:
                     register._insert(db, "photos", row)
             except Exception as exc:

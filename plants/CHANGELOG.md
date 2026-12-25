@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.0
+
+- **Save a Home Assistant backup before this update.** Your plants, photos,
+  health checks, care settings and dates stay as they are, but going back to
+  0.5.0 afterwards only works with a backup.
+- **Reminders on the phone:** at 19:00 when a plant needs water or food, and at
+  9:30 for jobs that need daylight, such as repotting and health checks. One
+  notification per room, and none when nothing is due. **Done**, **Tomorrow** and
+  **Still damp** work from the notification itself. Tap it to open the list.
+- **Reminders are off until you choose a phone.** Open **Reminders**, choose the
+  phone and press **Send a test**.
+- **A second phone:** a switch that sends the reminders there instead while the
+  first person isn't home.
+- **Still damp:** skips this watering and waits longer from then on, so the app
+  learns each plant, separately for summer and winter. A number of days you set
+  yourself stays.
+- **Holiday:** fill in the days you're away. Reminders stop, and you get a
+  watering list, with photos, for whoever looks after the plants.
+- **New photos:** once a month, a reminder for plants without a recent photo.
+- New permission: Plants may now use Home Assistant, to send the notifications,
+  hear their buttons and see whether someone is home.
+
 ## 0.5.0
 
 - **Save a Home Assistant backup before this update.** Your plants, photos,

@@ -50,7 +50,21 @@ Plants keeps track of the household's indoor and garden plants. Open it from
   every floor and the garden, the dog only the ground floor and the garden. No
   paw can also mean the risk isn't known yet; the plant's own page says so.
 
-Garden planning and phone reminders follow in later versions.
+- **Reminders:** open **Reminders** and choose a phone. At 19:00 you get a
+  notification when a plant needs water or food, and at 9:30 for jobs that need
+  daylight: repotting, health checks and, once a month, new photos. There's one
+  per room, and none when nothing is due. **Done** marks everything in it as done.
+  **Tomorrow** puts it away until the next day. **Still damp** skips the watering.
+  To do plants one by one, tap the notification. A second phone can take over
+  while the first person isn't home, if you turn that on.
+- **Still damp:** the app looks again after a few days and waits longer between
+  waterings from then on, separately for summer and winter and never more than
+  three times the usual. A number of days you set yourself stays. **Change** on the
+  plant goes back to the usual number.
+- **Holiday:** fill in the days you're away under **Reminders**. Until you're back
+  there are no reminders, and you get a watering list to send or print.
+
+Garden planning follows in a later version.
 
 ## Moving your list from another copy of Plants
 
@@ -75,6 +89,10 @@ A copy only loads into an app without plants, so it can't overwrite a list.
 Everything the app stores lives in its own data folder and is included in
 Home Assistant backups. Photos are made smaller, and location and other hidden
 details are removed before they're saved.
+
+Plants uses Home Assistant only to send notifications, to hear their buttons, and
+to see whether the person you chose is home. The names of plants and rooms are in
+the notifications, which travel the same way as Home Assistant's own.
 
 A photo check sends the photos you chose to Anthropic, the company behind Claude,
 together with the plant type if you typed one, whether it stands indoors or in the

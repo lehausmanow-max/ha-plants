@@ -1,7 +1,7 @@
 """When each plant needs its next care job.
 
-How often comes from the first of these that is there: the number someone set, the plant's saved
-care advice, an estimate by plant type. A job nobody has recorded yet is never called late,
+How often comes from the first of these that is there: the number someone set, what the app learned
+from "still damp" (watering only), the plant's saved care advice, an estimate by plant type. A job nobody has recorded yet is never called late,
 because nobody knows when it was last done.
 """
 
@@ -44,6 +44,16 @@ def in_season(day: date, months: range | None) -> date:
     return date(year, months[0], 1)
 
 
+def half_year(day: date) -> str:
+    """Soil dries slower in winter, so what is learned from damp soil counts for one half of the year."""
+    return "summer" if day.month in range(4, 10) else "winter"
+
+
+def damp_wait(every: int) -> int:
+    """How many days to wait when the soil is still damp: about a quarter of the usual time, at least 2."""
+    return max(2, round(every / 4))
+
+
 def when(due: date, today: date) -> str:
     days = (due - today).days
     if days <= -60:
@@ -55,7 +65,9 @@ def when(due: date, today: date) -> str:
     return f"on {due.day} {due:%B}" + (f" {due.year}" if due.year != today.year else "")
 
 
-def job_state(job: str, every: int, last: date | None, added: date, bed: bool, today: date) -> dict:
+def job_state(
+    job: str, every: int, last: date | None, added: date, bed: bool, today: date, wait_until: date | None = None
+) -> dict:
     """One job's due date, urgency (late, soon or later) and words for the page."""
     if last:
         due = last + timedelta(days=every)
@@ -65,6 +77,8 @@ def job_state(job: str, every: int, last: date | None, added: date, bed: bool, t
         due = added + timedelta(days=every)
     else:  # nobody knows when it was last repotted: look at it next spring
         due = date(added.year + 1, 3, 1)
+    if wait_until:
+        due = max(due, wait_until)
     due = in_season(due, (BED_SEASONS if bed else SEASONS).get(job))
     ahead = (due - today).days
     if ahead < 0 and last:
@@ -86,13 +100,15 @@ def follow_up_job(day: str, today: date) -> dict:
 
 
 def schedule(
-    plant: dict, saved: dict, bed: bool, today: date, advice: dict | None = None, follow_up: str | None = None
-) -> dict:
+    plant: dict, saved: dict, bed: bool, today: date, advice: dict | None = None, follow_up: str | None = None,
+    damp: dict | None = None,
+) -> dict:  # fmt: skip
     """Every job of a plant, and the one to show first.
 
     saved: {job: {"every_days": number, 0 for never, None for the usual; "last_done": date text}}
     advice: the plant's saved care advice, with water_days, feed_days and repot_days (0 for never)
     follow_up: the day to check the plant's health again, if there is one
+    damp: what "still damp" left behind: wait_until (date text), summer_days and winter_days
     """
     usual = {job: advice[f"{job}_days"] for job in JOBS} if advice else estimates(plant["species"], plant["name"])
     added = date.fromisoformat(plant["created_at"][:10])
@@ -102,10 +118,14 @@ def schedule(
         own, last = row.get("every_days"), row.get("last_done")
         # Plants in a garden bed aren't repotted, unless someone sets it.
         every = own if own is not None else (0 if bed and job == "repot" else usual[job])
+        learned = damp[f"{half_year(today)}_days"] if damp and job == "water" and usual[job] else None
+        if learned and own is None:
+            every = learned
+        wait = date.fromisoformat(damp["wait_until"]) if damp and job == "water" and damp["wait_until"] else None
         out = {"job": job, "every_days": own, "estimate": usual[job], "last_done": last, "level": "off"}
-        out["advised"] = bool(advice)
+        out.update(advised=bool(advice), every=every, learned=learned, wait_until=wait and wait.isoformat())
         if every:
-            out.update(job_state(job, every, date.fromisoformat(last) if last else None, added, bed, today))
+            out.update(job_state(job, every, date.fromisoformat(last) if last else None, added, bed, today, wait))
         jobs.append(out)
     if follow_up:
         jobs.append(follow_up_job(follow_up, today))

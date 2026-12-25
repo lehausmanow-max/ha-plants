@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta, timezone
 from . import care, config, light, safety
 
 DB_FILE = config.DATA_DIR / "plants.db"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 KINDS = ("room", "bed")
 FLOORS = (0, 1, 2)
 # "none" is a room without a window, "open" one without a window that's open to a room with one.
@@ -104,6 +104,33 @@ CREATE TABLE light (
     dismissed TEXT
 );
 """
+# Added in version 5.
+# damp: what "still damp" left behind for a plant: the day to look again, and how many days between
+# waterings the app learned for each half of the year. before: the row as it was, for Undo.
+# settings: the choices on the Reminders page, and what the reminders need to remember.
+# reminders: every notification sent, so its buttons still work later. jobs: [[plant ID, job], ...].
+REMINDERS = """
+CREATE TABLE damp (
+    plant_id TEXT PRIMARY KEY REFERENCES plants(id),
+    wait_until TEXT,
+    summer_days INTEGER,
+    winter_days INTEGER,
+    before TEXT
+);
+CREATE TABLE settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+CREATE TABLE reminders (
+    id TEXT PRIMARY KEY,
+    slot TEXT NOT NULL,
+    day TEXT NOT NULL,
+    place_id TEXT,
+    phone TEXT NOT NULL,
+    jobs TEXT NOT NULL,
+    open INTEGER NOT NULL DEFAULT 1
+);
+"""
 ADVICE = ("light", "water", "humidity", "temperature", "soil", "feeding", "repotting", "pruning")
 ADVICE_DAYS = tuple(f"{job}_days" for job in care.JOBS)
 ADVICE_LENGTH = 400
@@ -153,8 +180,8 @@ def init() -> None:
         version = db.execute("PRAGMA user_version").fetchone()[0]
         if version > SCHEMA_VERSION:
             raise RuntimeError("This database was made by a newer version of Plants.")
-        # Only adds tables. What older versions made (1: 0.2.0, 2: 0.3.0, 3: 0.4.0) stays as it is.
-        missing = " ".join((SCHEMA, PROFILES, HISTORY, LIGHT)[version:])
+        # Only adds tables. What older versions made (1: 0.2.0, 2: 0.3.0, 3: 0.4.0, 4: 0.5.0) stays as it is.
+        missing = " ".join((SCHEMA, PROFILES, HISTORY, LIGHT, REMINDERS)[version:])
         if missing:
             db.create_function("saved_on", 2, _saved_on)
             db.executescript(f"BEGIN; {missing} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;")
@@ -296,13 +323,15 @@ def _light_of(plant, place, places: list, saved, profile: dict | None, newest: d
     )  # fmt: skip
 
 
-def _plant_out(row, place, places, saved_care: dict, profile: dict | None, pictures: list, checked: list, saved_light) -> dict:
+def _plant_out(
+    row, place, places, saved_care: dict, profile: dict | None, pictures: list, checked: list, saved_light, damp
+) -> dict:
     out = {k: row[k] for k in PLANT_COLUMNS if k not in ("created_at", "removed_at", "moisture_entity")}
-    out["species_sure"] = bool(row["species_sure"])
+    out["species_sure"], out["added"] = bool(row["species_sure"]), row["created_at"][:10]
     out["safety"] = safety.assess(place["kind"], place["floor"], row["risk_cats"], row["risk_dogs"])
     newest = health_out(checked[-1]) if checked else None
     follow_up = newest["follow_up"] if newest and not newest["done_on"] else None
-    out["care"] = care.schedule(dict(row), saved_care, place["kind"] == "bed", date.today(), profile, follow_up)
+    out["care"] = care.schedule(dict(row), saved_care, place["kind"] == "bed", date.today(), profile, follow_up, damp)
     out["profile"] = profile
     out["photos"] = [{k: p[k] for k in ("file", "taken_on", "health_id")} for p in pictures]
     out["health"], out["health_count"] = newest, len(checked)
@@ -328,13 +357,14 @@ def everything() -> dict:
         for r in db.execute("SELECT * FROM health ORDER BY checked_on, rowid"):
             checked.setdefault(r["plant_id"], []).append(r)
         lights = {r["plant_id"]: r for r in db.execute("SELECT * FROM light")}
+        damp = {r["plant_id"]: dict(r) for r in db.execute("SELECT * FROM damp")}
     by_id = {p["id"]: p for p in places}
     return {
         "places": [_place_out(p) for p in places],
         "plants": [
             _plant_out(
                 p, by_id[p["place_id"]], places, saved.get(p["id"], {}), profiles.get(p["id"]),
-                pictures.get(p["id"], []), checked.get(p["id"], []), lights.get(p["id"]),
+                pictures.get(p["id"], []), checked.get(p["id"], []), lights.get(p["id"]), damp.get(p["id"]),
             )
             for p in plants
         ],  # fmt: skip
@@ -451,9 +481,12 @@ def edit_plant(plant_id: str, data: dict) -> None:
         row = clean_plant({**old, **data})
         _live_place(db, row["place_id"])
         _update(db, "plants", plant_id, row)
-        if profile or row["species"].casefold() != old["species"].casefold():
+        other_type = row["species"].casefold() != old["species"].casefold()
+        if profile or other_type:
             _set_profile(db, plant_id, profile)
         other_place = row["place_id"] != old["place_id"]
+        if other_type or other_place:  # how fast the soil dried says nothing about another plant or spot
+            db.execute("DELETE FROM damp WHERE plant_id = ?", (plant_id,))
         if "distance" in data or other_place:  # in another room, the old distance means nothing
             before = _distance(old["spot"], _saved_light(db, plant_id))
             _set_light(db, plant_id, {"distance": distance})
@@ -504,9 +537,61 @@ def set_care(plant_id: str, job: str, data: dict) -> None:
     row = clean_care(data)
     with connect() as db:
         _live(db, "plants", plant_id)
+        if job == "water" and data.get("learned") is False:  # back to the usual number
+            db.execute("DELETE FROM damp WHERE plant_id = ?", (plant_id,))
         db.execute("INSERT OR IGNORE INTO care (plant_id, job) VALUES (?, ?)", (plant_id, job))
         for column, value in row.items():
             db.execute(f"UPDATE care SET {column} = ? WHERE plant_id = ? AND job = ?", (value, plant_id, job))
+
+
+def find_plant(plant_id: str) -> dict:
+    plant = next((p for p in everything()["plants"] if p["id"] == plant_id), None)
+    if plant is None:
+        raise NotFound
+    return plant
+
+
+def still_damp(plant_id: str) -> bool:
+    """Skip this watering and wait longer from now on. False when no watering is due, so twice counts once.
+
+    A number someone set by hand stays: then only this watering moves.
+    """
+    job = next(j for j in find_plant(plant_id)["care"]["jobs"] if j["job"] == "water")
+    if job["level"] not in ("late", "soon"):
+        return False
+    today, wait = date.today(), care.damp_wait(job["every"])
+    row = {"wait_until": (today + timedelta(days=wait)).isoformat()}
+    if job["every_days"] is None:
+        row[f"{care.half_year(today)}_days"] = min(job["every"] + wait, 3 * job["estimate"])
+    with connect() as db:
+        db.execute("INSERT OR IGNORE INTO damp (plant_id) VALUES (?)", (plant_id,))
+        old = dict(db.execute("SELECT * FROM damp WHERE plant_id = ?", (plant_id,)).fetchone())
+        row["before"] = json.dumps({k: old[k] for k in ("wait_until", "summer_days", "winter_days")})
+        _set_damp(db, plant_id, row)
+    return True
+
+
+def undo_damp(plant_id: str) -> None:
+    with connect() as db:
+        _live(db, "plants", plant_id)
+        old = db.execute("SELECT before FROM damp WHERE plant_id = ?", (plant_id,)).fetchone()
+        if old and old["before"]:
+            _set_damp(db, plant_id, {**json.loads(old["before"]), "before": None})
+
+
+def _set_damp(db, plant_id: str, row: dict) -> None:
+    db.execute(f"UPDATE damp SET {', '.join(f'{k} = ?' for k in row)} WHERE plant_id = ?", [*row.values(), plant_id])
+
+
+def settings() -> dict:
+    with connect() as db:
+        return {r["key"]: json.loads(r["value"]) for r in db.execute("SELECT * FROM settings")}
+
+
+def set_settings(row: dict) -> None:
+    with connect() as db:
+        for key, value in row.items():
+            db.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (key, json.dumps(value)))
 
 
 def set_light(plant_id: str, data: dict) -> None:

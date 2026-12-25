@@ -143,7 +143,7 @@ Not built yet, but don't block it:
 - Every plant has a stable ID (a slug such as `monstera_living_room`) that never changes or gets reused.
 - A plant's room is stored with its floor (needed now for pets) so it can match a Home Assistant area and floor later.
 - A plant can hold the entity ID of a soil-moisture sensor, empty for now.
-- `homeassistant_api` stays `false` in `config.yaml` until that phase, which Alex starts.
+- `homeassistant_api` is `true` in `config.yaml` since 0.6.0, only for the phone reminders (`plants/app/plants/ha.py`). Entities and sensors wait for this phase, which Alex starts.
 
 ## Architecture
 

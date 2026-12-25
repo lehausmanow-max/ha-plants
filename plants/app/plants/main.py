@@ -1,5 +1,6 @@
 """Plants app: HTTP API and static UI, served through Home Assistant Ingress."""
 
+import contextlib
 import json
 import logging
 from datetime import date
@@ -13,7 +14,7 @@ from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import checks, config, copies, health, photos, register
+from . import checks, config, copies, ha, health, holiday, photos, register, reminders
 
 log = logging.getLogger("plants")
 
@@ -112,6 +113,15 @@ async def api_plant_care(request: Request):
     return answer()
 
 
+async def api_plant_damp(request: Request):
+    plant_id = request.path_params["id"]
+    if (await read_json(request)).get("undo") is True:
+        register.undo_damp(plant_id)
+    else:
+        register.still_damp(plant_id)
+    return answer()
+
+
 async def api_plant_light(request: Request):
     register.set_light(request.path_params["id"], await read_json(request))
     return answer()
@@ -200,6 +210,68 @@ async def api_health_history(request: Request):
     return JSONResponse({"checks": health.history(request.path_params["id"])})
 
 
+# --- Reminders and holidays --------------------------------------------------
+
+
+def reminder_page() -> dict:
+    settings = register.settings()
+    out = {k: settings.get(k, "") for k in (*reminders.CHOICES, "holiday_from", "holiday_until", "test_pressed")}
+    out |= {"running_in_ha": config.RUNNING_IN_HA, "listening": ha.connected, "phones": [], "people": [], "problem": ""}
+    if config.RUNNING_IN_HA:
+        try:
+            out |= ha.choices()
+        except ha.Unreachable as exc:
+            out["problem"] = str(exc)
+    planned = holiday.dates()
+    out["visits"] = holiday.visits(*planned) if planned else []
+    out["list_text"] = holiday.as_text(*planned) if planned else ""
+    out["preview"] = reminders.preview(date.today())
+    return out
+
+
+async def reminder_answer() -> JSONResponse:
+    return JSONResponse(await run_in_threadpool(reminder_page))
+
+
+async def api_reminders(request: Request):
+    return await reminder_answer()
+
+
+async def api_reminders_save(request: Request):
+    data = await read_json(request)
+    await run_in_threadpool(reminders.choose, data)
+    return await reminder_answer()
+
+
+async def api_reminders_test(request: Request):
+    await run_in_threadpool(reminders.test, (await read_json(request)).get("other") is True)
+    return await reminder_answer()
+
+
+async def api_reminders_try(request: Request):
+    data = await read_json(request)
+    await run_in_threadpool(reminders.try_button, data)
+    return await reminder_answer()
+
+
+async def api_holiday_save(request: Request):
+    holiday.save(await read_json(request))
+    return await reminder_answer()
+
+
+async def api_holiday_finish(request: Request):
+    holiday.finish((await read_json(request)).get("watered") is True)
+    return await reminder_answer()
+
+
+async def api_holiday_list(request: Request):
+    planned = holiday.dates()
+    if not planned:
+        raise HTTPException(404, "Fill in the days first.")
+    page = await run_in_threadpool(holiday.as_page, *planned)
+    return HTMLResponse(page, headers={"Content-Disposition": 'attachment; filename="plants-to-water.html"'})
+
+
 async def api_copy_save(request: Request):
     data = await run_in_threadpool(copies.save)
     name = f"plants-copy-{date.today().isoformat()}.zip"
@@ -282,6 +354,7 @@ routes = [
     post("/api/plants/{id}/photos/{file}/top", api_photo_top),
     post("/api/plants/{id}/photos/{file}/remove", api_photo_remove),
     post("/api/plants/{id}/care/{job}", api_plant_care),
+    post("/api/plants/{id}/damp", api_plant_damp),
     post("/api/plants/{id}/light", api_plant_light),
     Route("/api/plants/{id}/health", api_health_history, methods=["GET"]),
     post("/api/plants/{id}/health", api_health_save),
@@ -291,9 +364,25 @@ routes = [
     post("/api/checks", api_check_start),
     Route("/api/checks/{id}", api_check_get),
     post("/api/checks/{id}/reply", api_health_reply),
+    Route("/api/reminders", api_reminders, methods=["GET"]),
+    post("/api/reminders", api_reminders_save),
+    post("/api/reminders/test", api_reminders_test),
+    post("/api/reminders/try", api_reminders_try),
+    Route("/api/holiday", api_holiday_list, methods=["GET"]),
+    post("/api/holiday", api_holiday_save),
+    post("/api/holiday/finish", api_holiday_finish),
     Route("/api/copy", api_copy_save),
     post("/api/copy", api_copy_load),
 ]
+
+
+@contextlib.asynccontextmanager
+async def running(application):
+    """The reminders run only inside Home Assistant. On the Legion the page shows them instead."""
+    stop = reminders.start() if config.RUNNING_IN_HA else None
+    yield
+    if stop:
+        stop.set()
 
 
 def create_app() -> Starlette:
@@ -307,6 +396,7 @@ def create_app() -> Starlette:
     log.info("Plants %s ready", config.VERSION)
     application = Starlette(
         routes=routes,
+        lifespan=running,
         exception_handlers={
             register.Problem: problem,
             photos.BadPhoto: problem,

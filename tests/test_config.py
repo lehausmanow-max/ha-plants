@@ -59,3 +59,9 @@ def test_python_pin_matches_ci():
     workflow = (ROOT / ".github" / "workflows" / "check.yml").read_text(encoding="utf-8")
     assert "ghcr.io/home-assistant/base:3.24-" in dockerfile
     assert 'PYTHON_VERSION: "3.14"' in workflow
+
+
+def test_reminders_may_use_home_assistant_and_nothing_more():
+    cfg = app_config()
+    assert cfg["homeassistant_api"] is True
+    assert not {"hassio_api", "hassio_role", "docker_api", "auth_api", "host_network", "full_access"} & set(cfg)

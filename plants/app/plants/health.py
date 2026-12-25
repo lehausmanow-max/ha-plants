@@ -137,7 +137,7 @@ def _facts(plant: dict, reach: list[str], soil: str, note: str) -> str:
         if job["level"] == "off":
             lines.append(f"{care.VERBS[job['job']]}: not planned.")
             continue
-        every = job["every_days"] or job["estimate"]
+        every = job["every"]
         last = f"last done on {_day(job['last_done'])}" if job["last_done"] else "nobody knows when it was last done"
         lines.append(f"{care.VERBS[job['job']]}: planned about every {every} days, {last}. The app now says: {job['text']}.")
     if plant["profile"]:

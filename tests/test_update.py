@@ -1,4 +1,4 @@
-"""Updating keeps everything: the databases as 0.2.0, 0.3.0 and 0.4.0 made them, opened by this version.
+"""Updating keeps everything: the databases as 0.2.0, 0.3.0, 0.4.0 and 0.5.0 made them, opened by this version.
 
 The table layouts below are frozen copies of theirs. Never change them.
 """
@@ -71,6 +71,17 @@ INSERT INTO photos VALUES ('ivy_hall-2.jpg', 'ivy_hall', '2026-12-20', 'c1');
 PRAGMA user_version = 3;
 """
 V3_TABLES = ("profiles", "health", "photos")
+
+# What 0.5.0 added.
+V4 = """
+CREATE TABLE light (
+    plant_id TEXT PRIMARY KEY REFERENCES plants(id), distance TEXT CHECK (distance IN ('at', 'near', 'far')),
+    old_health TEXT, dismissed TEXT
+);
+INSERT INTO light VALUES ('ivy_hall', 'near', 'c1', 'a suggestion');
+PRAGMA user_version = 4;
+"""
+V4_TABLES = (*V3_TABLES, "light")
 
 
 def rows(*more):
@@ -178,3 +189,33 @@ def test_update_from_0_4_0_that_fails_halfway_leaves_the_old_list(v3, monkeypatc
     monkeypatch.undo()
     register.init()
     assert rows(*V3_TABLES) == before
+
+
+@pytest.fixture
+def v4(v3):
+    db = sqlite3.connect(register.DB_FILE)
+    db.executescript(V4)
+    db.close()
+    return v3
+
+
+def test_list_from_0_5_0_is_kept(v4):
+    before = rows(*V4_TABLES)
+    register.init()
+    register.init()
+    assert rows(*V4_TABLES) == before
+    new = rows("damp", "settings", "reminders")
+    assert new["damp"] == new["settings"] == new["reminders"] == []
+    water = v4.get("/api/register").json()["plants"][0]["care"]["jobs"][0]
+    assert (water["every_days"], water["last_done"], water["due"]) == (5, "2026-12-20", "2026-12-25")
+
+
+def test_update_from_0_5_0_that_fails_halfway_leaves_the_old_list(v4, monkeypatch):
+    before = rows(*V4_TABLES)
+    monkeypatch.setattr(register, "REMINDERS", register.REMINDERS + "CREATE TABLE plants (broken);")
+    with pytest.raises(sqlite3.Error):
+        register.init()
+    assert rows(*V4_TABLES) == before
+    monkeypatch.undo()
+    register.init()
+    assert rows(*V4_TABLES) == before

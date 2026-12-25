@@ -1,5 +1,7 @@
 # Versions the app was tested with; same as Wardrobe. Pillow comes from Alpine (py3-pillow).
 starlette==1.6.0
 uvicorn==0.53.0
+# Hears the buttons on phone notifications (plants/ha.py). Has ready-made builds for the Raspberry Pi.
+websockets==17.4
 # Photo checks (plants/ai.py). Brings pydantic, which has ready-made builds for the Raspberry Pi.
 anthropic==2.25.0

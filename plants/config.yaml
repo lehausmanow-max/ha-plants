@@ -1,5 +1,5 @@
 name: Plants
-version: "0.5.0"
+version: "0.6.0"
 slug: plants
 description: >-
   Keep the household's plants healthy: a register of indoor and garden
@@ -21,8 +21,9 @@ panel_icon: mdi:sprout
 panel_title: Plants
 # Visible to non-admin users too, so the whole household can use it.
 panel_admin: false
-# No Home Assistant API access yet. Turn on in the entities phase, with Alex.
-homeassistant_api: false
+# For the reminders: sending notifications, hearing their buttons, and who is home (plants/ha.py).
+# Alex agreed on 2026-12-25, for these uses only.
+homeassistant_api: true
 backup: hot
 # Restart the app when it stops accepting connections. TCP, because the app answers HTTP only to Ingress.
 watchdog: tcp://[HOST]:[PORT:8100]

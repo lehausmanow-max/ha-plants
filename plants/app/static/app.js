@@ -125,6 +125,28 @@ const doneButton = (plant, job) => h("button", {
   onclick: (event) => markDone(plant, job, event.currentTarget),
 }, "Done");
 
+// Skips this watering. Unless someone set the number of days, the app also waits longer from now on.
+async function markDamp(plant, job, button) {
+  button.disabled = true;
+  try {
+    await change(`plants/${plant.id}/damp`);
+    render();
+    const now = state.plants.find((p) => p.id === plant.id)?.care.jobs.find((j) => j.job === "water");
+    const learned = now?.learned && !now.every_days ? ` From now on about every ${daysText(now.learned)}.` : "";
+    toast(`${plant.name}: ${now?.text.toLowerCase() || "saved"}.${learned}`, "Undo", async () => {
+      try { await change(`plants/${plant.id}/damp`, { undo: true }); render(); } catch (e) { toast(e.message); }
+    });
+  } catch (e) {
+    button.disabled = false;
+    toast(e.message);
+  }
+}
+
+const dampButton = (plant, job) => (job.job === "water" && job.level in URGENCY ? h("button", {
+  class: "btn done", type: "button", "aria-label": `The soil of ${plant.name} is still damp`,
+  onclick: (event) => markDamp(plant, job, event.currentTarget),
+}, "Still damp") : null);
+
 function picture(plant, folder) {
   if (!plant.photo) return h("span", { class: "pic none" }, h("span", { class: "leaf", "aria-hidden": "true" }));
   return h("img", {
@@ -153,7 +175,7 @@ function card(plant) {
         plant.species && plant.species.toLowerCase() !== plant.name.toLowerCase()
           ? h("span", { class: "small" }, speciesText(plant)) : null,
         plant.light.suggestion ? h("span", { class: "small tip" }, "Light tip") : null)),
-    due ? doneButton(plant, next) : null);
+    due ? h("div", { class: "acts" }, dampButton(plant, next), doneButton(plant, next)) : null);
 }
 
 const urgency = (plant) => nextJob(plant)?.level;
@@ -234,16 +256,17 @@ function carePanel(plant) {
     h("ul", {}, plant.care.jobs.filter((job) => job.job !== "health").map((job) => {
       const off = job.level === "off";
       const often = job.every_days ? `Every ${daysText(job.every_days)}`
-        : `About every ${daysText(job.estimate)} (${job.advised ? "care advice" : "estimate"})`;
+        : `About every ${daysText(job.every)} (${job.learned ? "learned from damp soil" : job.advised ? "care advice" : "estimate"})`;
       return h("li", {},
         h("div", {},
           h("span", { class: `next ${job.level}` }, off ? `${JOBS[job.job]}: not needed` : job.text),
           off ? null : h("span", { class: "small" }, `${often}. ${job.last_done ? `Last done ${dayText(job.last_done)}.` : "Last time not known."}`)),
         h("div", { class: "row" },
           h("button", { class: "btn quiet", type: "button", "aria-label": `Change ${JOBS[job.job].toLowerCase()}`, onclick: () => careForm(plant, job) }, "Change"),
+          dampButton(plant, job),
           off ? null : doneButton(plant, job)));
     })),
-    h("p", { class: "small" }, "Feel the soil before you water. If it's still damp, wait a few days."));
+    h("p", { class: "small" }, "Feel the soil before you water. If it's still damp, choose Still damp: the app skips this time and waits longer next time."));
 }
 
 // The light where it stands, and a better spot if there is one. Nothing here when the app can't tell.
@@ -289,10 +312,12 @@ const daysText = (n) => (n % 365 ? count(n, "day") : count(n / 365, "year"));
 const dayText = (iso) => new Date(`${iso}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 function careForm(plant, job) {
-  const often = job.every_days || (job.level === "off" ? null : job.estimate);
+  const often = job.every_days || (job.level === "off" ? null : job.every);
   const usual = `Use the ${job.advised ? "care advice" : "estimate"} (${job.estimate ? daysText(job.estimate) : "not needed"})`;
-  const mode = radios("mode", "How often?", [["estimate", usual], ["own", "My own number"], ["never", "Not needed"]],
-    job.level === "off" && job.estimate ? "never" : job.every_days ? "own" : "estimate");
+  const mode = radios("mode", "How often?", [
+    ...(job.learned ? [["learned", `What the app learned from damp soil (${daysText(job.learned)})`]] : []),
+    ["estimate", usual], ["own", "My own number"], ["never", "Not needed"]],
+    job.level === "off" && job.estimate ? "never" : job.every_days ? "own" : job.learned ? "learned" : "estimate");
   const days = h("input", { type: "number", name: "days", min: 1, max: 3650, inputmode: "numeric", value: often });
   const daysField = field("Every how many days?", days);
   const last = h("input", { type: "date", name: "last", value: job.last_done });
@@ -305,7 +330,8 @@ function careForm(plant, job) {
       const number = Number(days.value);
       if (choice === "own" && !(Number.isInteger(number) && number > 0)) throw new Error("Fill in a whole number of days.");
       await change(`plants/${plant.id}/care/${job.job}`, {
-        every_days: { estimate: null, own: number, never: 0 }[choice], last_done: last.value || null,
+        every_days: { learned: null, estimate: null, own: number, never: 0 }[choice], last_done: last.value || null,
+        ...(choice === "estimate" ? { learned: false } : {}),
       });
       return () => toast("Saved.");
     },
@@ -679,6 +705,151 @@ function loadCopy() {
       return () => { location.hash = ""; toast(`Loaded ${count(state.plants.length, "plant")}.`); };
     },
   });
+}
+
+// --- Reminders and holidays --------------------------------------------------
+
+let reminders = null;
+const longDay = (iso) => new Date(`${iso}T12:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+
+async function showReminders() {
+  if (!reminders) view.replaceChildren(h("p", { class: "mute" }, "Loading…"));
+  try {
+    reminders = await api("reminders");
+  } catch (e) {
+    view.replaceChildren(h("h1", {}, "Reminders"), h("p", { class: "error" }, e.message));
+    return;
+  }
+  if (location.hash === "#reminders") drawReminders();
+}
+
+// Sends a change of the reminders and draws the page again. Plants may have changed too.
+async function changeReminders(path, body, message) {
+  try {
+    reminders = await api(path, body);
+    state = await api("register");
+    drawReminders();
+    if (message) toast(message);
+  } catch (e) {
+    drawReminders();
+    toast(e.message);
+  }
+}
+
+function drawReminders() {
+  const r = reminders;
+  const today = isoDay(0);
+  const away = r.holiday_from && r.holiday_from <= today && today <= r.holiday_until;
+  view.replaceChildren(h("h1", {}, "Reminders"),
+    h("div", { class: "stack" },
+      h("p", { class: "mute" }, "At 19:00 when a plant needs water or food. At 9:30 for jobs that need daylight: repotting, health checks and new photos. Nothing due means no reminder."),
+      away ? h("p", { class: "ask" }, `Holiday until ${longDay(r.holiday_until)}: no reminders until then.`) : null,
+      phonePanel(r), previewPanel(r), holidayPanel(r)));
+}
+
+function phonePanel(r) {
+  if (!r.running_in_ha) {
+    return h("section", {}, h("h2", {}, "Phones"),
+      h("p", { class: "mute" }, "You choose the phones in Home Assistant. This copy of Plants can't send anything to a phone."));
+  }
+  if (r.problem) return h("section", {}, h("h2", {}, "Phones"), h("p", { class: "error" }, r.problem));
+  // A phone that Home Assistant doesn't list right now stays chosen.
+  const pick = (name, list, none) => {
+    const all = r[name] && !list.some((o) => o.id === r[name]) ? [...list, { id: r[name], name: r[name] }] : list;
+    const el = h("select", { name }, h("option", { value: "" }, none), all.map((o) => h("option", { value: o.id }, o.name)));
+    el.value = r[name];
+    el.addEventListener("change", () => changeReminders("reminders", { [name]: el.value }, "Saved."));
+    return el;
+  };
+  const nameOf = (list, id, other) => list.find((o) => o.id === id)?.name || other;
+  const ready = r.other_phone && r.person;
+  const tests = [["phone", false], ["other_phone", true]].filter(([k]) => r[k]);
+  return h("section", {}, h("h2", {}, "Phones"),
+    field("Send reminders to", pick("phone", r.phones, "Nobody (reminders are off)")),
+    field("Second phone", pick("other_phone", r.phones, "None")),
+    field("The second phone is for when this person isn't home", pick("person", r.people, "Nobody chosen")),
+    h("label", { class: "tick" }, h("input", {
+      type: "checkbox", checked: Boolean(r.other_on), disabled: !ready && !r.other_on,
+      onchange: (event) => changeReminders("reminders", { other_on: event.target.checked }, "Saved."),
+    }), ready ? `When ${nameOf(r.people, r.person, "this person")} isn't home, send reminders to ${nameOf(r.phones, r.other_phone, "the second phone")} instead`
+      : "Use the second phone (choose the phone and the person first)"),
+    h("div", { class: "row" }, tests.map(([k, other]) => h("button", {
+      class: "btn", type: "button", onclick: () => testReminder(other),
+    }, `Send a test to ${nameOf(r.phones, r[k], "this phone")}`))),
+    h("p", { class: "small", id: "test", role: "status" }, r.listening ? "" : "The buttons on the reminders don't work at the moment. The app is connecting to Home Assistant."));
+}
+
+// The test's buttons change nothing. The page waits for a press, to show that it arrives.
+async function testReminder(other) {
+  await changeReminders("reminders/test", { other });
+  const say = (text) => { const el = document.getElementById("test"); if (el) el.textContent = text; };
+  if (reminders.test_pressed) return;
+  say("Sent. Press one of its buttons on the phone.");
+  for (let i = 0; i < 40; i++) {
+    await wait(3000);
+    if (location.hash !== "#reminders") return;
+    const now = await api("reminders").catch(() => null);
+    if (now?.test_pressed) return say("The button press arrived. Reminders work.");
+  }
+  say("No button press arrived. Is the phone online, with notifications allowed for Home Assistant?");
+}
+
+function previewPanel(r) {
+  return h("section", {}, h("h2", {}, "Today's reminders"),
+    r.preview.length ? null : h("p", { class: "mute" }, "Nothing is due today, so nothing is sent."),
+    r.preview.length && !r.running_in_ha ? h("p", { class: "small" }, "This is how they look on the phone. The buttons work here too, so you can try them on this copy of the list.") : null,
+    h("ul", { class: "notes-list" }, r.preview.map((n) => h("li", { class: "note" },
+      h("span", { class: "small" }, `Plants · ${n.at}`), h("b", {}, n.title), h("p", {}, n.message),
+      r.running_in_ha ? null : h("div", { class: "row" }, n.buttons.map((b) => h("button", {
+        class: "btn quiet", type: "button", "aria-label": `${b.label}: ${n.title}`,
+        onclick: () => changeReminders("reminders/try", { slot: n.slot, place: n.place, do: b.do },
+          b.do === "later" ? "On the phone it goes away now and comes back tomorrow." : "Saved."),
+      }, b.label)))))));
+}
+
+function holidayPanel(r) {
+  const set = Boolean(r.holiday_from);
+  const begun = set && r.holiday_from <= isoDay(0);
+  const from = h("input", { type: "date", name: "from", value: r.holiday_from });
+  const until = h("input", { type: "date", name: "until", value: r.holiday_until, min: isoDay(0) });
+  const end = (watered, message) => changeReminders("holiday/finish", { watered }, message);
+  return h("section", {}, h("h2", {}, "Holiday"),
+    h("p", { class: "mute" }, "While you're away there are no reminders. Whoever looks after the plants gets a simple watering list."),
+    h("div", { class: "days" }, field("First day away", from), field("Last day away", until)),
+    h("div", { class: "row" },
+      h("button", { class: `btn${set ? "" : " primary"}`, type: "button", onclick: () => changeReminders("holiday", { from: from.value, until: until.value }, "Saved.") }, set ? "Change the days" : "Make the list"),
+      set && !begun ? h("button", { class: "btn quiet", type: "button", onclick: () => end(false, "Holiday removed.") }, "Remove") : null),
+    begun ? h("div", { class: "ask" }, h("p", {}, h("b", {}, "Back home? "), "Were the plants watered as on the list?"),
+      h("div", { class: "row" },
+        h("button", { class: "btn", type: "button", onclick: () => end(true, "Welcome back. The watering dates are filled in.") }, "Yes, all done"),
+        h("button", { class: "btn", type: "button", onclick: () => end(false, "Welcome back.") }, "No, or not sure"))) : null,
+    set ? [
+      h("h3", {}, r.visits.length ? `${count(r.visits.length, "day")} to water` : "Nothing needs water in these days"),
+      r.visits.length ? h("div", { class: "row" },
+        h("a", { class: "btn", href: "api/holiday", download: "plants-to-water.html" }, "Save the list with photos"),
+        h("button", { class: "btn", type: "button", onclick: () => listText(r.list_text) }, "Copy as a message")) : null,
+      h("ul", { class: "plain visits" }, r.visits.map((v) => h("li", {}, h("b", {}, longDay(v.day)),
+        v.rooms.map((room) => h("div", {}, h("span", { class: "mute" }, `${room.name}: `), room.plants.map((p) => p.name).join(", ")))))),
+    ] : null);
+}
+
+// Copying isn't allowed in every app, so the text is also there to select.
+function listText(text) {
+  const box = h("textarea", { readonly: true, rows: 12, "aria-label": "The watering list" }, text);
+  const { form } = openForm({
+    title: "The list as a message",
+    save: "Copy",
+    body: [h("p", {}, "Copy it and paste it into a message."), box],
+    async submit() {
+      box.focus();
+      box.select();
+      let copied = false;
+      try { await navigator.clipboard.writeText(text); copied = true; } catch { copied = document.execCommand("copy"); }
+      if (!copied) throw new Error("Copying didn't work here. Hold the text to select and copy it.");
+      return () => toast("Copied.");
+    },
+  });
+  form.querySelector("button[type=submit]").focus();
 }
 
 // --- Forms ------------------------------------------------------------------
@@ -1115,6 +1286,7 @@ function render() {
   const [page, id] = location.hash.slice(1).split("/");
   if (page === "plant") showPlant(decodeURIComponent(id || ""));
   else if (page === "rooms") showRooms();
+  else if (page === "reminders") showReminders();
   else showList();
 }
 
